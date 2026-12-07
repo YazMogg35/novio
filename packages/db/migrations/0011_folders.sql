@@ -1,0 +1,1 @@
+ALTER TYPE "public"."page_kind" ADD VALUE 'folder';

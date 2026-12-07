@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+**/.turbo
+.git
+.env
+.env.*
+backups
+e2e/playwright-report
+e2e/test-results
+apps/server/data
+
+# Jamais dans une image (publique) : outils et notes privés.
+private
+**/CLAUDE.md
+**/AGENTS.md
+.claude
+docs

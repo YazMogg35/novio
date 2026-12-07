@@ -1,0 +1,18 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src",
+    "metro.config.js",
+    "vitest.config.ts",
+    "expo-env.d.ts",
+    ".expo/types/**/*.ts",
+    "app.config.ts"
+  ]
+}

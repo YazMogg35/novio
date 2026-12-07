@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "Novio",
+    "slug": "novio",
+    "version": "1.0",
+    "scheme": "novio",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "buildNumber": "2",
+      "bundleIdentifier": "app.novio.mobile",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "CFBundleLocalizations": ["fr", "en"],
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true }
+      }
+    },
+    "android": {
+      "package": "app.novio.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-asset",
+      [
+        "expo-secure-store",
+        { "faceIDPermission": "Novio utilise Face ID pour protéger l’accès à vos notes." }
+      ],
+      [
+        "expo-local-authentication",
+        { "faceIDPermission": "Novio utilise Face ID pour déverrouiller l’application." }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1
+          },
+          "iosShareExtensionName": "Novio Share",
+          "androidIntentFilters": ["text/*"]
+        }
+      ],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-splash-screen",
+        { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#000000" }
+      ]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}

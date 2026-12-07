@@ -1,0 +1,20 @@
+# E2E_IMAGE=one: the production stack (docker-compose.prod.yml, single "novio" image built
+# locally) with the same Mailpit and LLM mock as e2e/docker-compose.e2e.yml.
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:${MAILPIT_PORT:-3025}:8025'
+    networks: [backend]
+  mockllm:
+    image: node:24-alpine
+    command: ['node', '/app/server.mjs']
+    volumes:
+      - ./e2e/mock-llm:/app:ro
+    networks: [backend]
+  novio:
+    depends_on:
+      mailpit:
+        condition: service_started
+      mockllm:
+        condition: service_started

@@ -1,0 +1,16 @@
+node_modules
+dist
+.turbo
+*.log
+.env
+.env.*
+!.env.example
+!.env.dev.example
+coverage
+playwright-report
+test-results
+backups
+apps/server/data
+.DS_Store
+apps/web/dist-embed/
+apps/mobile/assets/editor/

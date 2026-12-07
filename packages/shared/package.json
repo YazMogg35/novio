@@ -1,0 +1,22 @@
+{
+  "name": "@novio/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fractional-indexing": "^3.4.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@novio/config": "workspace:*",
+    "vitest": "^3.2.7"
+  },
+  "sideEffects": false
+}

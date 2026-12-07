@@ -1,0 +1,9 @@
+{
+  "extends": "@novio/config/tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // DOM types: the Markdown converter renders blocks into a jsdom document.
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

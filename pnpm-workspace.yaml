@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+ignoredBuiltDependencies:
+  - msgpackr-extract
+  - cpu-features
+  - ssh2
+onlyBuiltDependencies:
+  - esbuild
+  - ffmpeg-static
+  - protobufjs
+  - sharp
+  - '@tailwindcss/oxide'

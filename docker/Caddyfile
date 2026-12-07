@@ -1,0 +1,58 @@
+{
+	admin off
+	auto_https off
+	servers {
+		# Keep X-Forwarded-* from the reverse proxy in front of Novio (Traefik, NPM…).
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For X-Real-IP
+	}
+}
+
+:8080 {
+	encode zstd gzip
+
+	@health path /healthz
+	respond @health "ok" 200
+
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:3000}
+	}
+
+	# OAuth discovery of the MCP connector (/api/mcp), answered by the api.
+	handle /.well-known/oauth-* {
+		reverse_proxy {$API_UPSTREAM:api:3000}
+	}
+
+	handle /collab* {
+		reverse_proxy {$COLLAB_UPSTREAM:collab:3001}
+	}
+
+	handle {
+		root * /srv
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), microphone=(self), display-capture=(self), geolocation=()"
+			-Server
+		}
+		# Hashed files: cached for good. A missing one (previous version after a deployment) is a
+		# real 404, never the SPA page (which would then be cached as that script for a year).
+		@asset path /assets/*
+		handle @asset {
+			@missing not file
+			handle @missing {
+				header Cache-Control "no-store"
+				respond 404
+			}
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

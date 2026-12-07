@@ -1,0 +1,20 @@
+# Added on top of docker-compose.yml by scripts/e2e.sh: a Mailpit SMTP catcher.
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:${MAILPIT_PORT:-3025}:8025'
+    networks: [backend]
+  # OpenAI-compatible LLM mock for the AI tests.
+  mockllm:
+    image: node:24-alpine
+    command: ['node', '/app/server.mjs']
+    volumes:
+      - ./e2e/mock-llm:/app:ro
+    networks: [backend]
+  api:
+    depends_on:
+      mailpit:
+        condition: service_started
+      mockllm:
+        condition: service_started
