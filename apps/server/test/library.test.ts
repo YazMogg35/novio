@@ -80,6 +80,25 @@ describe('library', () => {
     });
     expect(titles(await library(alice, ws, 'view=shared'))).toEqual(['Brouillon']);
     expect(titles(await library(bob, ws, 'view=shared'))).toEqual(['Brouillon']);
+    // Published through a public link: listed too, with how each page is shared.
+    const link = await env.app.inject({
+      method: 'PUT',
+      url: `/api/pages/${team.id}/public-link`,
+      headers: bearer(alice),
+      payload: {},
+    });
+    expect(link.statusCode).toBe(200);
+    const shared = await library(alice, ws, 'view=shared');
+    expect(titles(shared)).toEqual(['Brouillon', 'Wiki']);
+    expect(shared.find((r) => r.title === 'Wiki')!.sharing).toEqual({
+      publicLink: true,
+      people: [],
+    });
+    expect(shared.find((r) => r.title === 'Brouillon')!.sharing).toEqual({
+      publicLink: false,
+      people: [{ id: bob.id, name: expect.any(String) }],
+    });
+    expect((await library(alice, ws, 'view=team'))[0]!.sharing).toBeNull();
     expect(titles(await library(bob, ws, 'view=private'))).toEqual([]);
     expect(titles(await library(bob, ws, 'view=team'))).toEqual(['Wiki']);
     // Bob's visits are his own.

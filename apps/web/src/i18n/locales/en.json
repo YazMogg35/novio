@@ -88,8 +88,8 @@
     "shared": "Shared",
     "private": "Private",
     "trash": "Trash",
-    "addPage": "Add a page",
-    "addSubpage": "Add a sub-page",
+    "addPage": "Add a page or a folder",
+    "addSubpage": "Add a sub-page or a folder",
     "rename": "Rename",
     "duplicate": "Duplicate",
     "moveToTrash": "Move to trash",
@@ -102,7 +102,8 @@
     "workspaces": "Workspaces",
     "newWorkspace": "New workspace",
     "dragHint": "Drag to move",
-    "sharedWithMe": "Shared with me"
+    "sharedWithMe": "Shared with me",
+    "addRow": "Add a row"
   },
   "home": {
     "greeting": "Hello, {{name}}",
@@ -602,7 +603,9 @@
     "emptyHint": "Create a note or a sub-folder, or drag pages onto this folder in the sidebar.",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
-    "folder": "Folder"
+    "folder": "Folder",
+    "sortAlphabetical": "Sort alphabetically",
+    "sortManual": "Back to manual order"
   },
   "journal": {
     "title": "Journal",
@@ -765,7 +768,26 @@
     "connected": "Connected assistants",
     "none": "No assistant connected.",
     "disconnect": "Disconnect",
-    "badge": "AI connector"
+    "badge": "AI connector",
+    "rights": {
+      "open": "Rights",
+      "title": "Rights of {{name}}",
+      "hint": "What the assistant may do in each workspace. Write includes read; your own rights remain the limit.",
+      "otherWorkspaces": "New workspaces",
+      "otherHint": "Workspaces without their own setting, including those created later.",
+      "category": {
+        "pages": "Pages and folders",
+        "journal": "Journal",
+        "databases": "Databases",
+        "meetings": "Meeting notes"
+      },
+      "level": {
+        "none": "No access",
+        "read": "Read",
+        "write": "Write"
+      },
+      "saved": "Rights saved"
+    }
   },
   "oauth": {
     "title": "{{name}} wants to access Novio",
@@ -780,7 +802,7 @@
     "account": "Account: {{email}}",
     "allow": "Allow",
     "deny": "Deny",
-    "revokeHint": "You can remove this access in Settings › AI connectors.",
+    "revokeHint": "You can restrict its rights per workspace and type of content, or remove this access, in Settings › AI connectors.",
     "invalidTitle": "Invalid access request",
     "invalid": "This connection request is incomplete or does not come from a registered application. Start again from your AI assistant."
   },
@@ -800,7 +822,8 @@
       "source": "Location",
       "updated": "Last edited",
       "visited": "Last visited",
-      "created": "Created"
+      "created": "Created",
+      "sharing": "Sharing"
     },
     "source": {
       "workspace": "Shared space",
@@ -821,7 +844,7 @@
       },
       "shared": {
         "title": "Your shared pages will appear here",
-        "hint": "Pages shared with specific people (“Share” button), by you or with you, will appear here."
+        "hint": "Pages published through a public link or shared with specific people (“Share” button), by you or with you, will appear here."
       },
       "private": {
         "title": "No private page",
@@ -835,6 +858,28 @@
     "search": "Search a title",
     "noMatch": "No page matches.",
     "justNow": "Just now",
-    "newMeeting": "New meeting note"
+    "newMeeting": "New meeting note",
+    "sharing": {
+      "publicLink": "Public link",
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people"
+    }
+  },
+  "sync": {
+    "synced": "Synced",
+    "syncing": "Syncing…",
+    "connecting": "Connecting…",
+    "offline": "Offline",
+    "detail": {
+      "synced": "All your changes are saved on the server.",
+      "syncing": "Your latest changes are being sent to the server.",
+      "connecting": "Connecting to the server…",
+      "offline": "The server cannot be reached. Your changes are kept on this device and will be sent automatically once the connection is back."
+    },
+    "pagePending": "Page changes waiting to be sent",
+    "changesPending_one": "{{count}} other change waiting",
+    "changesPending_other": "{{count}} other changes waiting",
+    "lastSynced": "Last synced at {{time}}",
+    "neverSynced": "Not synced yet since the app was opened"
   }
 }

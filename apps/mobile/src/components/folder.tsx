@@ -1,5 +1,5 @@
 // A folder in the app: list of its notes, sub-folders and databases (cached page list).
-import type { PageSummary } from '@novio/shared';
+import { sortChildren, type PageSummary } from '@novio/shared';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text } from 'react-native';
@@ -37,7 +37,10 @@ export function FolderContents({
     void load();
   }, [load]);
   const trash = useTrashPage();
-  const items = useVisiblePages(pages).filter((p) => p.parentId === folderId && !p.isTemplate);
+  const items = sortChildren(
+    useVisiblePages(pages).filter((p) => p.parentId === folderId && !p.isTemplate),
+    pages.find((p) => p.id === folderId)?.childrenOrder,
+  );
   return (
     <FlatList
       data={items}

@@ -14,10 +14,13 @@ import {
   totpSetupResponse,
   updateMeBody,
   userSchema,
+  FULL_MCP_PERMISSIONS,
+  mcpPermissions,
+  type McpPermissions,
 } from '@novio/shared';
 import type { AppContext } from '../context';
 import { sha256 } from '../lib/crypto';
-import { badRequest, conflict, notFound, unauthorized } from '../lib/errors';
+import { badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { noContent } from '../lib/schemas';
 import {
@@ -202,6 +205,65 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         if (revoked.length === 0) throw notFound('Session introuvable');
         await markSessionsRevoked(ctx, [req.params.id]);
         reply.code(204).send(null);
+      },
+    );
+
+    // ---------------------------------------------------------------- MCP connections
+
+    /** An active MCP connection of the user (404 otherwise). */
+    const mcpSession = async (userId: string, id: string) => {
+      const [session] = await ctx.db
+        .select()
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.id, id),
+            eq(sessions.userId, userId),
+            eq(sessions.deviceType, 'mcp'),
+            isNull(sessions.revokedAt),
+          ),
+        );
+      if (!session) throw notFound('Connexion introuvable');
+      return session;
+    };
+
+    app.get(
+      '/sessions/:id/mcp-permissions',
+      {
+        schema: {
+          tags: ['me'],
+          summary: 'Droits d’une connexion MCP (par espace et type de contenu)',
+          params: idParams,
+          response: { 200: mcpPermissions, 404: errorResponse },
+        },
+      },
+      async (req) => {
+        const session = await mcpSession(requireAuth(req).userId, req.params.id);
+        return (session.mcpPermissions as McpPermissions | null) ?? FULL_MCP_PERMISSIONS;
+      },
+    );
+
+    app.put(
+      '/sessions/:id/mcp-permissions',
+      {
+        schema: {
+          tags: ['me'],
+          summary: 'Modifier les droits d’une connexion MCP',
+          params: idParams,
+          body: mcpPermissions,
+          response: { 200: mcpPermissions, 403: errorResponse, 404: errorResponse },
+        },
+      },
+      async (req) => {
+        const auth = requireAuth(req);
+        // A connection cannot widen its own rights.
+        if (auth.mcp) throw forbidden('Réglage réservé à l’application Novio');
+        await mcpSession(auth.userId, req.params.id);
+        await ctx.db
+          .update(sessions)
+          .set({ mcpPermissions: req.body })
+          .where(eq(sessions.id, req.params.id));
+        return req.body;
       },
     );
 

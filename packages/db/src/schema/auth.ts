@@ -85,6 +85,8 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** MCP connection (device_type = 'mcp'): access per workspace and type of content; null = all. */
+    mcpPermissions: jsonb('mcp_permissions').$type<Record<string, unknown>>(),
     createdAt: createdAt(),
   },
   (t) => [

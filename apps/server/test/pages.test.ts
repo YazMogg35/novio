@@ -113,6 +113,28 @@ describe('page tree', () => {
     expect(res.json()).toMatchObject({ title: 'Réunion du lundi', icon: '🗓️', fullWidth: true });
   });
 
+  it('lists the children of a folder alphabetically once asked (not in a database)', async () => {
+    const user = await registerUser(env);
+    const folder = await createPage(user, { kind: 'folder', title: 'Classeur' });
+    for (const title of ['Zèbre', 'âne', 'Chapitre 10', 'Chapitre 2'])
+      await createPage(user, { parentId: folder.id, title });
+    const patch = (id: string, childrenOrder: string) =>
+      env.app.inject({
+        method: 'PATCH',
+        url: `/api/pages/${id}`,
+        headers: bearer(user),
+        payload: { childrenOrder },
+      });
+    expect(folder.childrenOrder).toBe('manual');
+    expect((await patch(folder.id, 'title')).json()).toMatchObject({ childrenOrder: 'title' });
+    const tree = buildTree(await list(user));
+    const node = tree.find((n) => n.id === folder.id)!;
+    expect(titles(node.children)).toEqual(['âne', 'Chapitre 2', 'Chapitre 10', 'Zèbre']);
+
+    const database = await createPage(user, { kind: 'database', title: 'Base' });
+    expect((await patch(database.id, 'title')).statusCode).toBe(400);
+  });
+
   it('duplicates a page with its children', async () => {
     const user = await registerUser(env);
     const root = await createPage(user, { title: 'Modèle' });

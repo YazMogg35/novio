@@ -49,7 +49,8 @@ test.describe.serial('parcours principal', () => {
     const sidebar = page.locator('aside');
     const row = sidebar.getByRole('link', { name: 'Réunion de lancement' }).locator('..');
     await row.hover();
-    await row.getByRole('button', { name: 'Ajouter une sous-page' }).click();
+    await row.getByRole('button', { name: 'Ajouter une sous-page ou un dossier' }).click();
+    await page.getByRole('menuitem', { name: 'Nouvelle page' }).click();
     await page.getByRole('textbox', { name: 'Sans titre' }).fill('Compte rendu');
     await expect(page.getByRole('navigation').getByText('Réunion de lancement')).toBeVisible();
 

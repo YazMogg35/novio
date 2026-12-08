@@ -60,3 +60,53 @@ test('dossiers : créer, remplir, sous-dossier, déplacer une note dedans', asyn
   await page.reload();
   await expect(page.getByTestId('folder-view').getByRole('link', { name: /Crêpes/ })).toBeVisible();
 });
+
+test('bouton + : nouveau dossier, puis tri alphabétique activable par dossier', async ({
+  page,
+}) => {
+  await login(page);
+  const sidebar = page.locator('aside');
+  const priv = sidebar.getByText('Privé', { exact: true }).locator('..');
+  await priv.hover();
+  const before = page.url();
+  await priv.getByRole('button', { name: 'Ajouter une page ou un dossier' }).click();
+  await page.getByRole('menuitem', { name: 'Nouveau dossier' }).click();
+  await expect(page).not.toHaveURL(before);
+  await page.getByRole('textbox', { name: 'Sans titre' }).fill('Classeur alphabétique');
+  const folder = page.getByTestId('folder-view');
+  await expect(folder).toBeVisible();
+  const folderUrl = page.url();
+
+  const names = ['Zèbre', 'âne', 'Chapitre 10', 'Chapitre 2'];
+  for (const name of names) {
+    await folder.getByRole('button', { name: 'Nouvelle note' }).click();
+    await expect(page).not.toHaveURL(folderUrl);
+    await expect(page.getByRole('textbox', { name: 'Sans titre' })).toHaveValue('');
+    await page.getByRole('textbox', { name: 'Sans titre' }).fill(name);
+    await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
+    await page.locator('header nav').getByRole('link', { name: 'Classeur alphabétique' }).click();
+  }
+  const order = (scope: typeof folder) =>
+    scope
+      .getByRole('link')
+      .filter({ hasText: /^(Zèbre|âne|Chapitre 10|Chapitre 2)/ })
+      .allInnerTexts()
+      .then((texts) => texts.map((t) => t.split('\n')[0]!.trim()));
+  await expect.poll(() => order(folder)).toEqual(names);
+
+  await folder.getByRole('button', { name: 'Trier par ordre alphabétique' }).click();
+  const sorted = ['âne', 'Chapitre 2', 'Chapitre 10', 'Zèbre'];
+  await expect.poll(() => order(folder)).toEqual(sorted);
+  await page.reload();
+  await expect.poll(() => order(folder)).toEqual(sorted);
+  await expect.poll(() => order(sidebar)).toEqual(sorted);
+
+  // Back to the manual order from the folder's menu in the sidebar.
+  const row = sidebar
+    .getByRole('link', { name: 'Classeur alphabétique', exact: true })
+    .locator('..');
+  await row.hover();
+  await row.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Revenir à l’ordre manuel' }).click();
+  await expect.poll(() => order(folder)).toEqual(names);
+});

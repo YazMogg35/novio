@@ -6,6 +6,9 @@ export const pageVisibility = z.enum(['private', 'workspace']);
 export type PageVisibility = z.infer<typeof pageVisibility>;
 
 export const pageKind = z.enum(['page', 'database', 'db_row', 'folder']);
+/** Order of the sub-pages: by position (drag and drop) or alphabetical. */
+export const childrenOrder = z.enum(['manual', 'title']);
+export type ChildrenOrder = z.infer<typeof childrenOrder>;
 export type PageKind = z.infer<typeof pageKind>;
 
 export const pageSummarySchema = z.object({
@@ -21,6 +24,7 @@ export const pageSummarySchema = z.object({
   ownerId: idSchema.nullable(),
   isTemplate: z.boolean(),
   locked: z.boolean(),
+  childrenOrder,
   /** Values of the workspace page properties (tags…), or of the database properties for a row. */
   values: z.record(z.string(), dbValue),
   createdAt: isoDate,
@@ -72,6 +76,7 @@ export const updatePageBody = z
     fullWidth: z.boolean(),
     locked: z.boolean(),
     isTemplate: z.boolean(),
+    childrenOrder,
   })
   .partial();
 export type UpdatePageBody = z.infer<typeof updatePageBody>;
@@ -205,5 +210,12 @@ export const libraryRowSchema = z.object({
   updatedAt: isoDate,
   /** Last time the user opened the page. */
   visitedAt: isoDate.nullable(),
+  /** "shared" tab only: how the page is shared (public link, people invited on it). */
+  sharing: z
+    .object({
+      publicLink: z.boolean(),
+      people: z.array(z.object({ id: idSchema, name: z.string() })),
+    })
+    .nullable(),
 });
 export type LibraryRow = z.infer<typeof libraryRowSchema>;

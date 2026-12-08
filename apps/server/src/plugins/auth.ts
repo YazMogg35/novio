@@ -1,13 +1,23 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { AppContext } from '../context';
+import { randomToken } from '../lib/crypto';
 import { forbidden, unauthorized } from '../lib/errors';
 
 export interface RequestAuth {
   userId: string;
   sessionId: string;
   role: 'admin' | 'member';
+  mcp?: boolean;
 }
+
+/**
+ * Tokens of MCP connections only work on the MCP endpoint and for the REST calls its tools make
+ * internally (`app.inject` with this header): the assistant cannot use one on the API directly, so
+ * the rights of the connection (checked by the tools) cannot be bypassed.
+ */
+export const MCP_INTERNAL_HEADER = 'x-novio-mcp-internal';
+export const mcpInternalSecret = randomToken();
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -43,6 +53,12 @@ export const authPlugin = fp<{ ctx: AppContext }>(async (app, { ctx }) => {
     } catch {
       throw unauthorized('Session expirée ou invalide', 'INVALID_TOKEN');
     }
+    if (
+      req.auth.mcp &&
+      !req.url.startsWith('/api/mcp') &&
+      req.headers[MCP_INTERNAL_HEADER] !== mcpInternalSecret
+    )
+      throw forbidden('Ce jeton est réservé au connecteur MCP', 'MCP_TOKEN_ONLY');
   });
 
   app.decorate('requireAdmin', async (req: FastifyRequest, reply: FastifyReply) => {

@@ -45,11 +45,13 @@ import { useTheme } from '@/lib/theme';
 import { useAiStatus } from '@/lib/ai';
 import { assistant, type OutlineHeading } from '@/lib/assistant';
 import { collabUrl, SYNCED_MARKER } from '@/lib/offline-docs';
+import { setDocSyncState, type DocSyncState } from '@/lib/sync-status';
 import { LOCAL_DOC_PREFIX, useOnline } from '@/lib/pwa';
 import { AiPanel, type AiTarget } from './ai-panel';
 import { hasDocumentContent } from './document-content';
 import { fileUrlResolver, rememberFileUrl } from './file-urls';
 import { PageLinkContext, schema, type NovioEditor } from './schema';
+import { typographyExtension } from './typography';
 import { toast } from 'sonner';
 
 const CURSOR_COLORS = [
@@ -172,7 +174,21 @@ export default function PageEditor({
     provider.on('authenticated', ({ scope }: { scope: string }) =>
       onReadOnlyScope?.(scope === 'readonly'),
     );
-    provider.on('status', ({ status }: { status: ConnectionStatus }) => onStatus?.(status));
+    // Sync state shown at the top of the page: socket status and edits not yet on the server.
+    const syncKey = `${pageId}:${Math.random().toString(36).slice(2)}`;
+    let syncState: DocSyncState = { status: 'connecting', unsynced: 0 };
+    const reportSync = (patch: Partial<DocSyncState>) => {
+      syncState = { ...syncState, ...patch };
+      setDocSyncState(syncKey, syncState);
+    };
+    reportSync({});
+    provider.on('status', ({ status }: { status: ConnectionStatus }) => {
+      onStatus?.(status);
+      reportSync({ status });
+    });
+    provider.on('unsyncedChanges', ({ number }: { number: number }) =>
+      reportSync({ unsynced: number }),
+    );
 
     // Presence: publish who we are, report the other people on the page.
     const awareness = provider.awareness;
@@ -195,6 +211,7 @@ export default function PageEditor({
     setSession({ doc, provider });
     return () => {
       active = false;
+      setDocSyncState(syncKey, null);
       provider.destroy();
       void local.destroy();
       doc.destroy();
@@ -316,6 +333,7 @@ function CollaborativeEditor({
       extensions: [
         // Absent from the mobile embed build (the grammars would weigh several megabytes).
         ...(highlighter ? [highlighter] : []),
+        typographyExtension,
         // Comment threads live in the page's Yjs document ("threads" map): synced and persisted
         // with it. Read-only connections can view them but the server ignores their writes.
         CommentsExtension({

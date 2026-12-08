@@ -1,5 +1,4 @@
 import {
-  CloudOff,
   FileDown,
   FileUp,
   FolderInput,
@@ -34,7 +33,8 @@ import { tabs } from '@/lib/tabs';
 import { trashWithUndo } from '@/lib/trash';
 import { MoveDialog } from '@/components/move-dialog';
 import { ShareDialog } from '@/components/share-dialog';
-import type { ConnectionStatus, PresenceUser } from '@/components/editor/page-editor';
+import type { PresenceUser } from '@/components/editor/page-editor';
+import { SyncIndicator } from '@/components/sync-indicator';
 import { VersionHistoryDialog } from '@/components/version-history';
 import { EmojiPicker } from '@/components/emoji-picker';
 import { PageCover, useCoverUpload } from '@/components/page-cover';
@@ -75,7 +75,6 @@ export function PageView({
   const { favorite, update, instantiate } = pageMutations;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [serverReadOnly, setServerReadOnly] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -227,14 +226,7 @@ export function PageView({
           </Button>
         )}
         {isMember && hasEdit && <ShareDialog page={p} />}
-        {status === 'disconnected' && (
-          <span
-            className="flex items-center gap-1 text-xs text-muted-foreground"
-            title={t('editor.offline')}
-          >
-            <CloudOff className="size-4" />
-          </span>
-        )}
+        <SyncIndicator />
         <Button
           variant="ghost"
           size="icon"
@@ -426,7 +418,6 @@ export function PageView({
                   pageId={p.id}
                   workspaceId={workspace.id}
                   readOnly={!editable || serverReadOnly}
-                  onStatus={setStatus}
                   onReadOnlyScope={setServerReadOnly}
                   onPresence={setPresence}
                   showComments={showComments}

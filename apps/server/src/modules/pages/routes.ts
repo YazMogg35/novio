@@ -301,6 +301,8 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         if (page.locked && req.body.locked !== false && changes.length > 0) {
           throw new AppError(423, 'PAGE_LOCKED', 'Cette page est verrouillée');
         }
+        if (req.body.childrenOrder && (page.kind === 'database' || page.kind === 'db_row'))
+          throw badRequest('Les lignes d’une base sont triées par ses vues', 'INVALID_ORDER');
         if (req.body.coverFileId) {
           const [file] = await ctx.db
             .select({ id: files.id })

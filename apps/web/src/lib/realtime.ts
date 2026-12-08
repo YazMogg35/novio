@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from './api';
 import { isLivePageQuery, keys } from './queries';
+import { setServerStatus } from './sync-status';
 
 type RealtimeEvent =
   | { type: 'pages-changed'; pageIds: string[] }
@@ -40,7 +41,17 @@ function apply(qc: QueryClient, workspaceId: string, event: RealtimeEvent) {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits before reconnecting, cut short when the network comes back. */
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener('online', done);
+  });
 
 /**
  * Keeps an SSE stream (`/api/events`) open for the current workspace and refreshes the affected
@@ -67,6 +78,7 @@ export function useRealtime(workspaceId: string) {
             signal: controller.signal,
           });
           if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+          setServerStatus('connected');
           // Events may have been missed while disconnected.
           if (connectedBefore) {
             apply(qc, workspaceId, { type: 'pages-changed', pageIds: [] });
@@ -101,6 +113,8 @@ export function useRealtime(workspaceId: string) {
         } catch {
           if (stopped) return;
         }
+        // Stream closed or server unreachable: shown as offline until the next connection.
+        setServerStatus('disconnected');
         await sleep(delay);
         delay = Math.min(delay * 2, 30_000);
       }
@@ -109,6 +123,7 @@ export function useRealtime(workspaceId: string) {
     return () => {
       stopped = true;
       controller?.abort();
+      setServerStatus('connecting');
     };
   }, [workspaceId, qc]);
 }

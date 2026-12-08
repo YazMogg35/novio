@@ -25,7 +25,8 @@ test('bibliothèque : onglets, sous-pages, récentes, favoris et recherche', asy
   const shared = sidebar.locator('div.group\\/section').filter({ hasText: /^Partagé$/ });
   await shared.hover();
   let before = page.url();
-  await shared.getByRole('button', { name: 'Ajouter une page' }).click();
+  await shared.getByRole('button', { name: 'Ajouter une page ou un dossier' }).click();
+  await page.getByRole('menuitem', { name: 'Nouvelle page' }).click();
   await named(before, 'Wiki de l’équipe');
   const wikiRow = sidebar.getByRole('link', { name: 'Wiki de l’équipe', exact: true });
   await expect(wikiRow).toBeVisible();
@@ -34,8 +35,9 @@ test('bibliothèque : onglets, sous-pages, récentes, favoris et recherche', asy
   await sidebar
     .locator('[data-page-id]')
     .filter({ hasText: 'Wiki de l’équipe' })
-    .getByRole('button', { name: 'Ajouter une sous-page' })
+    .getByRole('button', { name: 'Ajouter une sous-page ou un dossier' })
     .click();
+  await page.getByRole('menuitem', { name: 'Nouvelle page' }).click();
   await named(before, 'Procédures internes');
   await expect(sidebar.getByRole('link', { name: 'Procédures internes' })).toBeVisible();
   await page.waitForTimeout(500);

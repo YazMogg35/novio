@@ -38,6 +38,7 @@ export async function issueSession(
     userId: user.id,
     sessionId: session!.id,
     role: user.instanceRole,
+    mcp: device.type === 'mcp',
   });
   return {
     accessToken,
@@ -159,6 +160,7 @@ export async function refreshSession(
     userId: user.id,
     sessionId: session.id,
     role: user.instanceRole,
+    mcp: session.deviceType === 'mcp',
   });
 
   if (safeEqual(hash, session.refreshHash)) {

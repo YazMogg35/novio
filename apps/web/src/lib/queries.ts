@@ -80,7 +80,7 @@ export function usePageMutations(ws: string) {
     // Renamed offline: kept (optimistically shown) and sent once the connection is back.
     networkMode: 'online',
     onMutate: ({ id, body }) => {
-      // Optimistic title/icon update in the sidebar.
+      // Optimistic title / icon / order update in the sidebar.
       qc.setQueryData<PageSummary[]>(keys.pages(ws), (old) =>
         old?.map((p) =>
           p.id === id
@@ -88,6 +88,7 @@ export function usePageMutations(ws: string) {
                 ...p,
                 ...('title' in body ? { title: body.title! } : {}),
                 ...('icon' in body ? { icon: body.icon ?? null } : {}),
+                ...(body.childrenOrder ? { childrenOrder: body.childrenOrder } : {}),
               }
             : p,
         ),

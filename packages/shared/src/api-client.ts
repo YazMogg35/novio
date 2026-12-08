@@ -12,6 +12,7 @@ import type {
   MeetingCreated,
 } from './schemas/ai';
 import type { StorageUsage } from './schemas/workspaces';
+import type { McpPermissions } from './schemas/oauth';
 import type {
   Collection,
   CreateCollectionBody,
@@ -326,6 +327,10 @@ export class ApiClient {
       this.request<void>('POST', '/api/me/password', { body }),
     sessions: () => this.request<Session[]>('GET', '/api/me/sessions'),
     revokeSession: (id: string) => this.request<void>('DELETE', `/api/me/sessions/${id}`),
+    mcpPermissions: (id: string) =>
+      this.request<McpPermissions>('GET', `/api/me/sessions/${id}/mcp-permissions`),
+    setMcpPermissions: (id: string, body: McpPermissions) =>
+      this.request<McpPermissions>('PUT', `/api/me/sessions/${id}/mcp-permissions`, { body }),
     revokeOtherSessions: () => this.request<void>('DELETE', '/api/me/sessions'),
     totpSetup: () => this.request<TotpSetupResponse>('POST', '/api/me/totp/setup'),
     totpEnable: (code: string) =>

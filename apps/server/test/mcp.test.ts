@@ -270,6 +270,84 @@ describe('MCP connector (OAuth + tools)', () => {
     expect(revoked.statusCode).toBe(401);
   });
 
+  it('applies the rights of the connection (per workspace and type of content)', async () => {
+    const alice = await registerUser(env, { name: 'Alice' });
+    const { access_token: token } = await connect(alice);
+    const ws = alice.workspaceId;
+    const rest = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object, user = alice) =>
+      env.app.inject({ method, url, headers: bearer(user), ...(payload ? { payload } : {}) });
+
+    // The connector's token does not open the REST API.
+    const direct = await env.app.inject({
+      method: 'GET',
+      url: '/api/workspaces',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(direct.statusCode).toBe(403);
+    expect(direct.json()).toMatchObject({ error: { code: 'MCP_TOKEN_ONLY' } });
+
+    const other = (await rest('POST', '/api/workspaces', { name: 'Perso' })).json<{ id: string }>();
+    const note = (
+      await rest('POST', `/api/workspaces/${ws}/pages`, { title: 'Budget Hélios' })
+    ).json<Page>();
+    const entry = (
+      await rest('PUT', `/api/workspaces/${ws}/journal/2026-12-01`, { title: 'Lundi' })
+    ).json<{ pageId: string }>();
+    await rest('POST', `/api/pages/${entry.pageId}/append`, { markdown: 'Rendez-vous Hélios' });
+    const db = (
+      await rest('POST', `/api/workspaces/${ws}/pages`, { title: 'Tâches', kind: 'database' })
+    ).json<Page>();
+
+    const sessionsList = (await rest('GET', '/api/me/sessions')).json<
+      { id: string; deviceType: string }[]
+    >();
+    const connection = sessionsList.find((s) => s.deviceType === 'mcp')!;
+    const url = `/api/me/sessions/${connection.id}/mcp-permissions`;
+    expect((await rest('GET', url)).json()).toMatchObject({ default: { pages: 'write' } });
+    const none = { pages: 'none', journal: 'none', databases: 'none', meetings: 'none' };
+    const saved = await rest('PUT', url, {
+      default: none,
+      workspaces: { [ws]: { ...none, pages: 'read', databases: 'write' } },
+    });
+    expect(saved.statusCode).toBe(200);
+
+    const listed = JSON.parse((await call(token, 'list_workspaces', {})).text) as { id: string }[];
+    expect(listed.map((w) => w.id)).toEqual([ws]);
+    expect((await call(token, 'list_pages', { workspace_id: other.id })).isError).toBe(true);
+
+    expect((await call(token, 'read_page', { page_id: note.id })).text).toContain('Budget Hélios');
+    const denied = await call(token, 'create_page', { workspace_id: ws, title: 'Interdite' });
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toContain('d’écrire dans les pages');
+    expect((await call(token, 'append_to_page', { page_id: note.id, markdown: 'x' })).isError).toBe(
+      true,
+    );
+
+    // The journal is out of reach: not readable, not listed, not found, not writable.
+    expect((await call(token, 'read_page', { page_id: entry.pageId })).isError).toBe(true);
+    const found = await call(token, 'search_notes', { query: 'helios' });
+    expect(found.text).toContain(note.id);
+    expect(found.text).not.toContain(entry.pageId);
+    expect((await call(token, 'list_pages', { workspace_id: ws })).text).not.toContain('Journal');
+    expect(
+      (await call(token, 'add_journal_entry', { workspace_id: ws, markdown: 'x' })).isError,
+    ).toBe(true);
+
+    // Databases: writable.
+    const row = await call(token, 'add_database_row', { database_id: db.id, title: 'Ligne' });
+    expect(row.isError).toBeFalsy();
+    expect((await call(token, 'query_database', { database_id: db.id })).text).toContain('Ligne');
+
+    // Only the user (not the connection itself) changes the rights.
+    const widen = await env.app.inject({
+      method: 'PUT',
+      url,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { default: none, workspaces: {} },
+    });
+    expect(widen.statusCode).toBe(403);
+  });
+
   it('refuses the consent for an unknown redirect and reports a denial to the client', async () => {
     const alice = await registerUser(env);
     const reg = await env.app.inject({

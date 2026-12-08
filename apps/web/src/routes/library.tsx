@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Globe,
   Lock,
   Mic,
   Plus,
@@ -35,7 +36,7 @@ import { CustomPagesView } from './pages-list';
 import { useWorkspaceContext } from './outlet-context';
 
 type Tab = Exclude<LibraryView, 'children'> | 'custom';
-type Column = 'name' | 'createdBy' | 'source' | 'updated' | 'visited' | 'created';
+type Column = 'name' | 'sharing' | 'createdBy' | 'source' | 'updated' | 'visited' | 'created';
 
 const TABS: { id: Tab; icon: LucideIcon }[] = [
   { id: 'team', icon: Users },
@@ -51,7 +52,7 @@ const COLUMNS: Record<Exclude<Tab, 'custom'>, Column[]> = {
   team: ['name', 'createdBy', 'source', 'updated'],
   recent: ['name', 'createdBy', 'source', 'updated', 'visited'],
   favorites: ['name', 'createdBy', 'source', 'updated'],
-  shared: ['name', 'createdBy', 'source', 'updated'],
+  shared: ['name', 'sharing', 'createdBy', 'source', 'updated'],
   private: ['name', 'updated'],
   meetings: ['name', 'created', 'source'],
 };
@@ -230,6 +231,9 @@ function sortRows(rows: LibraryRow[], sort: { column: Column; desc: boolean } | 
     switch (sort.column) {
       case 'createdBy':
         return fold(r.createdBy?.name ?? '');
+      case 'sharing':
+        // Public links first, then by number of people.
+        return `${r.sharing?.publicLink ? 0 : 1}${String(r.sharing?.people.length ?? 0).padStart(4, '0')}`;
       case 'source':
         return fold(r.location.title);
       case 'updated':
@@ -384,6 +388,34 @@ function LibraryRowView({
             </Link>
           </div>
         );
+      case 'sharing': {
+        const people = row.sharing?.people ?? [];
+        return (
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {row.sharing?.publicLink && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                <Globe className="size-3.5" />
+                {t('library.sharing.publicLink')}
+              </span>
+            )}
+            {people.length > 0 && (
+              <span
+                className="inline-flex min-w-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+                title={people.map((p) => p.name).join(', ')}
+              >
+                <Users className="size-3.5 shrink-0" />
+                <span className="hidden truncate md:inline">
+                  {people.length <= 2
+                    ? people.map((p) => p.name).join(', ')
+                    : t('library.sharing.people', { count: people.length })}
+                </span>
+                {/* Phones: the number only (names in the tooltip). */}
+                <span className="tabular-nums md:hidden">{people.length}</span>
+              </span>
+            )}
+          </span>
+        );
+      }
       case 'createdBy':
         return row.createdBy ? (
           <span className="flex min-w-0 items-center gap-2">

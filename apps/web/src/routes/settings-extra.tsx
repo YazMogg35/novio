@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
+import { ConnectorRightsDialog } from '@/components/connector-rights';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -437,6 +438,7 @@ export function ConnectorsSection() {
                     })}
                   </p>
                 </div>
+                <ConnectorRightsDialog sessionId={s.id} name={s.deviceName} />
                 <Button variant="ghost" size="sm" onClick={() => revoke.mutate(s.id)}>
                   {t('connectors.disconnect')}
                 </Button>

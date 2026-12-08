@@ -80,7 +80,8 @@ test.describe.serial('non-régression', () => {
     await sidebar.getByRole('link', { name: 'Page à jeter' }).click();
     const row = sidebar.getByRole('link', { name: 'Page à jeter' }).locator('..');
     await row.hover();
-    await row.getByRole('button', { name: 'Ajouter une sous-page' }).click();
+    await row.getByRole('button', { name: 'Ajouter une sous-page ou un dossier' }).click();
+    await page.getByRole('menuitem', { name: 'Nouvelle page' }).click();
     await expect(title(page)).toHaveValue('');
     await title(page).fill('Sous-page ouverte');
     await page.waitForTimeout(800);
@@ -169,7 +170,8 @@ test('le propriétaire voit la section « Partagé » même vide et peut y crée
   const shared = sidebar.locator('div.group\\/section').filter({ hasText: /^Partagé$/ });
   await expect(shared).toBeVisible();
   await shared.hover();
-  await shared.getByRole('button', { name: 'Ajouter une page' }).click();
+  await shared.getByRole('button', { name: 'Ajouter une page ou un dossier' }).click();
+  await page.getByRole('menuitem', { name: 'Nouvelle page' }).click();
   await page.getByRole('textbox', { name: 'Sans titre' }).fill('Note commune');
   await expect(
     sidebar.locator('div:has(> div.group\\/section:has-text("Partagé"))').getByRole('link', {

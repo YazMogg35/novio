@@ -29,6 +29,7 @@ const page = (
   ownerId: null,
   isTemplate: false,
   locked: false,
+  childrenOrder: 'manual',
   values: {},
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',

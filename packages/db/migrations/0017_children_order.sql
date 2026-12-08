@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "children_order" text DEFAULT 'manual' NOT NULL;

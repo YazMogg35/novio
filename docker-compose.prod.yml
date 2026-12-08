@@ -15,6 +15,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL est requis (voir .env.example)}
       TRUST_PROXY: ${TRUST_PROXY:-loopback,linklocal,uniquelocal}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-novio}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis}@postgres:5432/${POSTGRES_DB:-novio}
       REDIS_URL: redis://redis:6379

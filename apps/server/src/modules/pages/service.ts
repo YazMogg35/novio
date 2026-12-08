@@ -42,6 +42,7 @@ export function toSummary(p: PageRow): PageSummary {
     ownerId: p.ownerId,
     isTemplate: p.isTemplate,
     locked: p.locked,
+    childrenOrder: p.childrenOrder,
     values: (p.dbValues ?? {}) as PageSummary['values'],
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),

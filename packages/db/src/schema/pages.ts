@@ -45,6 +45,8 @@ export const pages = pgTable(
     isTemplate: boolean('is_template').notNull().default(false),
     /** Locked pages are read-only for everyone until unlocked. */
     locked: boolean('locked').notNull().default(false),
+    /** Order of the sub-pages: by position (drag and drop) or alphabetical (`title`). */
+    childrenOrder: text('children_order').$type<'manual' | 'title'>().notNull().default('manual'),
     /** Free-form properties (e.g. YAML frontmatter of an imported Markdown file). */
     properties: jsonb('properties').$type<Record<string, unknown>>(),
     /** Values of a database row (kind = db_row), keyed by property id (see `databases`). */

@@ -1,5 +1,5 @@
-import type { Page } from '@novio/shared';
-import { FilePlus2, FolderPlus, Table2 } from 'lucide-react';
+import { sortChildren, type Page } from '@novio/shared';
+import { ArrowDownAZ, FilePlus2, FolderPlus, ListOrdered, Table2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -12,13 +12,15 @@ export function FolderView({ page, editable }: { page: Page; editable: boolean }
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const pages = usePages(page.workspaceId);
-  const { create } = usePageMutations(page.workspaceId);
+  const { create, update } = usePageMutations(page.workspaceId);
   const { items, counts } = useMemo(() => {
     const all = pages.data ?? [];
     const counts = new Map<string, number>();
     for (const p of all) if (p.parentId) counts.set(p.parentId, (counts.get(p.parentId) ?? 0) + 1);
-    return { items: all.filter((p) => p.parentId === page.id && !p.isTemplate), counts };
-  }, [pages.data, page.id]);
+    const children = all.filter((p) => p.parentId === page.id && !p.isTemplate);
+    return { items: sortChildren(children, page.childrenOrder), counts };
+  }, [pages.data, page.id, page.childrenOrder]);
+  const alphabetical = page.childrenOrder === 'title';
   const formatDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
 
   const add = (kind: 'page' | 'folder' | 'database') =>
@@ -39,6 +41,21 @@ export function FolderView({ page, editable }: { page: Page; editable: boolean }
           </Button>
           <Button size="sm" variant="secondary" onClick={() => add('database')}>
             <Table2 /> {t('database.newShort')}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            aria-pressed={alphabetical}
+            onClick={() =>
+              update.mutate({
+                id: page.id,
+                body: { childrenOrder: alphabetical ? 'manual' : 'title' },
+              })
+            }
+          >
+            {alphabetical ? <ListOrdered /> : <ArrowDownAZ />}
+            {alphabetical ? t('folder.sortManual') : t('folder.sortAlphabetical')}
           </Button>
         </div>
       )}

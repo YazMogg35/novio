@@ -60,7 +60,7 @@ test('connecteur MCP : consentement OAuth, outils et ajout en direct', async ({
   });
   const { access_token } = (await token.json()) as { access_token: string };
   let id = 0;
-  const tool = async (name: string, args: Record<string, unknown>) => {
+  const call = async (name: string, args: Record<string, unknown>) => {
     const res = await request.post('/api/mcp', {
       headers: {
         authorization: `Bearer ${access_token}`,
@@ -71,8 +71,12 @@ test('connecteur MCP : consentement OAuth, outils et ajout en direct', async ({
     const body = (await res.json()) as {
       result: { content: { text: string }[]; isError?: boolean };
     };
-    expect(body.result.isError ?? false).toBe(false);
-    return body.result.content[0]!.text;
+    return { text: body.result.content[0]!.text, isError: body.result.isError ?? false };
+  };
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const result = await call(name, args);
+    expect(result.isError).toBe(false);
+    return result.text;
   };
 
   const ws = (JSON.parse(await tool('list_workspaces', {})) as { id: string }[])[0]!.id;
@@ -102,6 +106,28 @@ test('connecteur MCP : consentement OAuth, outils et ajout en direct', async ({
   await expect(page.getByTestId('mcp-url')).toHaveText(/\/api\/mcp$/);
   const connected = page.getByRole('list', { name: 'Assistants connectés' });
   await expect(connected.getByText('Claude')).toBeVisible();
+
+  // Its token does not open the REST API.
+  const direct = await request.get('/api/workspaces', {
+    headers: { authorization: `Bearer ${access_token}` },
+  });
+  expect(direct.status()).toBe(403);
+
+  // Rights of the connection: pages read-only in this workspace.
+  await connected.getByRole('button', { name: 'Droits' }).first().click();
+  const rights = page.getByRole('dialog', { name: 'Droits de Claude' });
+  await rights.getByLabel('Pages et dossiers').first().selectOption('read');
+  await rights.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Droits enregistrés')).toBeVisible();
+  await expect(rights).toBeHidden();
+  await connected.getByRole('button', { name: 'Droits' }).first().click();
+  await expect(rights.getByLabel('Pages et dossiers').first()).toHaveValue('read');
+  await page.keyboard.press('Escape');
+  const denied = await call('create_page', { workspace_id: ws, title: 'Refusée' });
+  expect(denied.isError).toBe(true);
+  expect(denied.text).toContain('d’écrire dans les pages');
+  expect(await tool('read_page', { page_id: created.id })).toContain('Ajouté par Claude');
+
   await connected.getByRole('button', { name: 'Déconnecter' }).first().click();
   await expect(page.getByText('Aucun assistant connecté.')).toBeVisible();
   const refused = await request.post('/api/mcp', {

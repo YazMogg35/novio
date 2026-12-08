@@ -8,6 +8,8 @@ import {
 import {
   Mic,
   AppWindow,
+  ArrowDownAZ,
+  ListOrdered,
   Columns2,
   CalendarDays,
   ChevronDown,
@@ -373,7 +375,9 @@ export function Sidebar({
             onDropPage={
               canEdit ? (id) => onMove(id, { parentId: null, visibility: 'workspace' }) : undefined
             }
-            onAdd={canEdit ? () => void createPage({ visibility: 'workspace' }) : undefined}
+            onAddPage={
+              canEdit ? (kind) => void createPage({ visibility: 'workspace', kind }) : undefined
+            }
             addLabel={t('sidebar.addPage')}
           >
             <Tree
@@ -412,7 +416,9 @@ export function Sidebar({
             onDropPage={
               canEdit ? (id) => onMove(id, { parentId: null, visibility: 'private' }) : undefined
             }
-            onAdd={canEdit ? () => void createPage({ visibility: 'private' }) : undefined}
+            onAddPage={
+              canEdit ? (kind) => void createPage({ visibility: 'private', kind }) : undefined
+            }
             addLabel={t('sidebar.addPage')}
           >
             <Tree
@@ -543,12 +549,15 @@ function TagsAndCollections({ ws }: { ws: string }) {
 function Section({
   title,
   onAdd,
+  onAddPage,
   addLabel,
   onDropPage,
   children,
 }: {
   title: string;
   onAdd?: () => void;
+  /** "+" offering a page or a folder (instead of `onAdd`). */
+  onAddPage?: (kind: 'page' | 'folder') => void;
   addLabel?: string;
   onDropPage?: (pageId: string) => void;
   children: ReactNode;
@@ -575,21 +584,67 @@ function Section({
         }}
       >
         <span className="text-xs font-medium text-muted-foreground">{title}</span>
-        {onAdd && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-5 opacity-0 group-hover/section:opacity-100"
-            onClick={onAdd}
-            aria-label={addLabel}
-            title={addLabel}
-          >
-            <Plus />
-          </Button>
+        {onAddPage ? (
+          <AddPageMenu
+            label={addLabel ?? ''}
+            className="opacity-0 group-hover/section:opacity-100 data-[state=open]:opacity-100"
+            onAdd={onAddPage}
+          />
+        ) : (
+          onAdd && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-5 opacity-0 group-hover/section:opacity-100"
+              onClick={onAdd}
+              aria-label={addLabel}
+              title={addLabel}
+            >
+              <Plus />
+            </Button>
+          )
         )}
       </div>
       <div className="space-y-px">{children}</div>
     </div>
+  );
+}
+
+/** "+" of the sidebar: a new page or a new folder at this place. */
+function AddPageMenu({
+  label,
+  className,
+  onAdd,
+}: {
+  label: string;
+  className?: string;
+  onAdd: (kind: 'page' | 'folder') => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn('size-5', className)}
+          aria-label={label}
+          title={label}
+        >
+          <Plus />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onSelect={() => onAdd('page')}>
+          <SquarePen />
+          {t('sidebar.newPage')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd('folder')}>
+          <FolderPlus />
+          {t('folder.new')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -636,6 +691,7 @@ function TreeRow({
   const [draft, setDraft] = useState(node.title);
   // A database's rows are opened from the database itself, never listed in the tree.
   const expandable = !leaf && node.kind !== 'database';
+  const alphabetical = node.childrenOrder === 'title';
   const isOpen = expandable && expanded.has(node.id);
   const active = pageId === node.id;
   const activeShown = useAssistant().page?.id ?? pageId;
@@ -781,6 +837,19 @@ function TreeRow({
                     {t('folder.newHere')}
                   </DropdownMenuItem>
                 )}
+                {node.kind === 'folder' && !leaf && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      mutations.update.mutate({
+                        id: node.id,
+                        body: { childrenOrder: alphabetical ? 'manual' : 'title' },
+                      })
+                    }
+                  >
+                    {alphabetical ? <ListOrdered /> : <ArrowDownAZ />}
+                    {alphabetical ? t('folder.sortManual') : t('folder.sortAlphabetical')}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onSelect={() => mutations.favorite.mutate({ id: node.id, on: !isFavorite })}
                 >
@@ -846,18 +915,25 @@ function TreeRow({
                 <FilePlus2 />
               </Button>
             )}
-            {!leaf && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-5"
-                onClick={() => void createPage({ parentId: node.id })}
-                aria-label={t('sidebar.addSubpage')}
-                title={t('sidebar.addSubpage')}
-              >
-                <Plus />
-              </Button>
-            )}
+            {!leaf &&
+              (node.kind === 'database' ? (
+                // A database holds rows only.
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-5"
+                  onClick={() => void createPage({ parentId: node.id })}
+                  aria-label={t('sidebar.addRow')}
+                  title={t('sidebar.addRow')}
+                >
+                  <Plus />
+                </Button>
+              ) : (
+                <AddPageMenu
+                  label={t('sidebar.addSubpage')}
+                  onAdd={(kind) => void createPage({ parentId: node.id, kind })}
+                />
+              ))}
           </div>
         )}
       </div>

@@ -133,45 +133,48 @@ export function AppLayout() {
               {t('offline.banner')}
             </div>
           )}
-          <div className="absolute left-2 top-2 z-10 flex gap-1 md:top-11 print:hidden">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              onClick={() => setMobileOpen(true)}
-              aria-label={t('sidebar.expand')}
-            >
-              <Menu />
-            </Button>
-            {collapsed && (
+          {/* Below the offline banner: the buttons placed over the page header stay on it. */}
+          <div className="relative flex min-h-0 flex-1 flex-col print:block">
+            <div className="absolute left-2 top-2 z-10 flex gap-1 md:top-11 print:hidden">
               <Button
                 variant="ghost"
                 size="icon"
-                className="hidden md:inline-flex"
-                onClick={() => setCollapsed(false)}
+                className="md:hidden"
+                onClick={() => setMobileOpen(true)}
                 aria-label={t('sidebar.expand')}
-                title={t('sidebar.expand')}
               >
-                <ChevronsRight />
+                <Menu />
               </Button>
-            )}
-          </div>
-          <TabsBar workspaceId={workspace.id} member={workspace.role !== 'guest'} />
-          <PageMenuProvider workspaceId={workspace.id} canEdit={workspace.role !== 'guest'}>
-            <div className="relative flex min-h-0 flex-1 print:block">
-              <div className="flex min-w-0 flex-1 flex-col print:block">
-                <Outlet context={{ workspace, sidebarCollapsed: collapsed }} />
-              </div>
-              {splitPageId && (
-                <div
-                  className="hidden w-1/2 min-w-0 flex-col border-l md:flex print:hidden"
-                  data-testid="split-view"
+              {collapsed && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="hidden md:inline-flex"
+                  onClick={() => setCollapsed(false)}
+                  aria-label={t('sidebar.expand')}
+                  title={t('sidebar.expand')}
                 >
-                  <PageView key={splitPageId} pageId={splitPageId} secondary />
-                </div>
+                  <ChevronsRight />
+                </Button>
               )}
             </div>
-          </PageMenuProvider>
+            <TabsBar workspaceId={workspace.id} member={workspace.role !== 'guest'} />
+            <PageMenuProvider workspaceId={workspace.id} canEdit={workspace.role !== 'guest'}>
+              <div className="relative flex min-h-0 flex-1 print:block">
+                <div className="flex min-w-0 flex-1 flex-col print:block">
+                  <Outlet context={{ workspace, sidebarCollapsed: collapsed }} />
+                </div>
+                {splitPageId && (
+                  <div
+                    className="hidden w-1/2 min-w-0 flex-col border-l md:flex print:hidden"
+                    data-testid="split-view"
+                  >
+                    <PageView key={splitPageId} pageId={splitPageId} secondary />
+                  </div>
+                )}
+              </div>
+            </PageMenuProvider>
+          </div>
         </main>
         <AssistantPanel workspaceId={workspace.id} />
         <AssistantButton />

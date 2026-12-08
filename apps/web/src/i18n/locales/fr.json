@@ -88,8 +88,8 @@
     "shared": "Partagé",
     "private": "Privé",
     "trash": "Corbeille",
-    "addPage": "Ajouter une page",
-    "addSubpage": "Ajouter une sous-page",
+    "addPage": "Ajouter une page ou un dossier",
+    "addSubpage": "Ajouter une sous-page ou un dossier",
     "rename": "Renommer",
     "duplicate": "Dupliquer",
     "moveToTrash": "Mettre à la corbeille",
@@ -102,7 +102,8 @@
     "workspaces": "Espaces de travail",
     "newWorkspace": "Nouvel espace",
     "dragHint": "Glisser pour déplacer",
-    "sharedWithMe": "Partagées avec moi"
+    "sharedWithMe": "Partagées avec moi",
+    "addRow": "Ajouter une ligne"
   },
   "home": {
     "greeting": "Bonjour, {{name}}",
@@ -602,7 +603,9 @@
     "emptyHint": "Créez une note ou un sous-dossier, ou glissez des pages sur ce dossier dans la barre latérale.",
     "items_one": "{{count}} élément",
     "items_other": "{{count}} éléments",
-    "folder": "Dossier"
+    "folder": "Dossier",
+    "sortAlphabetical": "Trier par ordre alphabétique",
+    "sortManual": "Revenir à l’ordre manuel"
   },
   "journal": {
     "title": "Journal",
@@ -765,7 +768,26 @@
     "connected": "Assistants connectés",
     "none": "Aucun assistant connecté.",
     "disconnect": "Déconnecter",
-    "badge": "Connecteur IA"
+    "badge": "Connecteur IA",
+    "rights": {
+      "open": "Droits",
+      "title": "Droits de {{name}}",
+      "hint": "Ce que l’assistant peut faire dans chaque espace. L’écriture inclut la lecture ; vos propres droits restent la limite.",
+      "otherWorkspaces": "Nouveaux espaces",
+      "otherHint": "Espaces sans réglage propre, y compris ceux créés plus tard.",
+      "category": {
+        "pages": "Pages et dossiers",
+        "journal": "Journal",
+        "databases": "Bases de données",
+        "meetings": "Notes de réunion"
+      },
+      "level": {
+        "none": "Aucun accès",
+        "read": "Lecture",
+        "write": "Écriture"
+      },
+      "saved": "Droits enregistrés"
+    }
   },
   "oauth": {
     "title": "{{name}} souhaite accéder à Novio",
@@ -780,7 +802,7 @@
     "account": "Compte : {{email}}",
     "allow": "Autoriser",
     "deny": "Refuser",
-    "revokeHint": "Vous pourrez retirer cet accès dans Paramètres › Connecteurs IA.",
+    "revokeHint": "Vous pourrez restreindre ses droits par espace et par type de contenu, ou retirer cet accès, dans Paramètres › Connecteurs IA.",
     "invalidTitle": "Demande d’accès invalide",
     "invalid": "Cette demande de connexion est incomplète ou ne provient pas d’une application enregistrée. Recommencez depuis votre assistant IA."
   },
@@ -800,7 +822,8 @@
       "source": "Emplacement",
       "updated": "Dernière modification",
       "visited": "Dernière visite",
-      "created": "Date de création"
+      "created": "Date de création",
+      "sharing": "Partage"
     },
     "source": {
       "workspace": "Espace partagé",
@@ -821,7 +844,7 @@
       },
       "shared": {
         "title": "Vos pages partagées apparaîtront ici",
-        "hint": "Les pages partagées avec des personnes précises (bouton « Partager »), par vous ou avec vous, s’afficheront ici."
+        "hint": "Les pages publiées par un lien public ou partagées avec des personnes précises (bouton « Partager »), par vous ou avec vous, s’afficheront ici."
       },
       "private": {
         "title": "Aucune page privée",
@@ -835,6 +858,28 @@
     "search": "Rechercher un titre",
     "noMatch": "Aucune page ne correspond.",
     "justNow": "À l’instant",
-    "newMeeting": "Nouvelle note de réunion"
+    "newMeeting": "Nouvelle note de réunion",
+    "sharing": {
+      "publicLink": "Lien public",
+      "people_one": "{{count}} personne",
+      "people_other": "{{count}} personnes"
+    }
+  },
+  "sync": {
+    "synced": "Synchronisé",
+    "syncing": "Synchronisation…",
+    "connecting": "Connexion…",
+    "offline": "Hors ligne",
+    "detail": {
+      "synced": "Toutes vos modifications sont enregistrées sur le serveur.",
+      "syncing": "Vos dernières modifications sont en cours d’envoi au serveur.",
+      "connecting": "Connexion au serveur en cours…",
+      "offline": "Le serveur est injoignable. Vos modifications sont conservées sur cet appareil et seront envoyées automatiquement au retour de la connexion."
+    },
+    "pagePending": "Modifications de la page en attente d’envoi",
+    "changesPending_one": "{{count}} autre modification en attente",
+    "changesPending_other": "{{count}} autres modifications en attente",
+    "lastSynced": "Dernière synchronisation à {{time}}",
+    "neverSynced": "Pas encore synchronisé depuis l’ouverture de l’application"
   }
 }

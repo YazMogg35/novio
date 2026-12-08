@@ -1,10 +1,10 @@
 // Library ("Toutes les pages"): the workspace's pages by tab (shared, recent, favorites, shared
-// with people, private, meeting notes) with their location, author and last visit.
+// through a public link or with people, private, meeting notes) with their location, author and last visit.
 import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { pageFavorites, pagePermissions, pages, pageVisits, users } from '@novio/db';
+import { pageFavorites, pagePermissions, pages, pageVisits, publicLinks, users } from '@novio/db';
 import { errorResponse, idParams, libraryQuery, libraryRowSchema } from '@novio/shared';
 import type { AppContext } from '../context';
 import { badRequest } from '../lib/errors';
@@ -64,9 +64,10 @@ export function libraryRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             );
             break;
           case 'shared':
-            // Pages shared with specific people (with me, or by me).
+            // Pages shared through a public link or with specific people (with me, or by me).
             conditions.push(
-              sql`exists (select 1 from ${pagePermissions} where ${pagePermissions.pageId} = ${pages.id})`,
+              sql`(exists (select 1 from ${pagePermissions} where ${pagePermissions.pageId} = ${pages.id})
+                or exists (select 1 from ${publicLinks} where ${publicLinks.pageId} = ${pages.id}))`,
             );
             break;
           case 'recent':
@@ -115,6 +116,20 @@ export function libraryRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             parentIcon: parent.icon,
             parentKind: parent.kind,
             visitedAt: pageVisits.visitedAt,
+            sharing:
+              view === 'shared'
+                ? sql<{
+                    publicLink: boolean;
+                    people: { id: string; name: string }[];
+                  }>`json_build_object(
+                    'publicLink', exists (select 1 from ${publicLinks} where ${publicLinks.pageId} = ${pages.id}),
+                    'people', coalesce((
+                      select json_agg(json_build_object('id', u.id, 'name', u.name) order by lower(u.name))
+                      from ${pagePermissions} pp join ${users} u on u.id = pp.user_id
+                      where pp.page_id = ${pages.id}
+                    ), '[]'::json)
+                  )`
+                : sql<null>`null`,
             childCount: sql<number>`(
               select count(*)::int from pages c
               where c.parent_id = ${pages.id} and c.deleted_at is null and c.kind <> 'db_row'
@@ -157,6 +172,7 @@ export function libraryRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           visitedAt: r.visitedAt?.toISOString() ?? null,
+          sharing: r.sharing,
         }));
       },
     );

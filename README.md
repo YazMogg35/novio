@@ -158,7 +158,9 @@ docker compose up -d
 
 > Derrière un reverse proxy (Nginx Proxy Manager, Traefik…) branché sur un réseau Docker partagé,
 > ne mettez que le service `novio` sur ce réseau : la base et Redis restent sur le réseau privé de la
-> stack. Le proxy pointe vers le conteneur `novio`, port `8080`.
+> stack. Le proxy pointe vers le conteneur `novio`, port `8080`. Si l'adresse du proxy n'est pas dans
+> une plage privée (10.x, 172.16 à 172.31, 192.168.x), indiquez-la dans `TRUSTED_PROXIES` (ex.
+> `198.51.100.0/24`) : sinon les appareils connectés affichent l'IP du proxy au lieu de celle du client.
 
 ### 2b. Avec des commandes `docker`
 

@@ -11,6 +11,7 @@ async function login(page: Page) {
 }
 
 const editor = (page: Page) => page.locator('.novio-editor [contenteditable]').first();
+const syncState = (page: Page) => page.getByTestId('sync-indicator');
 
 test('PWA : manifeste et service worker', async ({ page }) => {
   await page.goto('/login');
@@ -41,6 +42,7 @@ test('lecture et modification hors ligne, synchronisation au retour', async ({ p
   await page.waitForTimeout(1000);
   await page.reload();
   await expect(editor(page)).toContainText('Billets dans la poche avant');
+  await expect(syncState(page)).toHaveAttribute('data-state', 'synced');
 
   await page.context().setOffline(true);
   await page.reload();
@@ -54,9 +56,14 @@ test('lecture et modification hors ligne, synchronisation au retour', async ({ p
   await page.keyboard.press('Control+End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Écrit dans le train');
-  await page.waitForTimeout(500);
+  await expect(syncState(page)).toHaveAttribute('data-state', 'offline');
+  await syncState(page).click();
+  await expect(page.getByText('Modifications de la page en attente d’envoi')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.context().setOffline(false);
   await expect(page.getByRole('status').getByText(/Hors ligne/)).toBeHidden();
+  // Back online: reconnected at once and the offline edit acknowledged by the server.
+  await expect(syncState(page)).toHaveAttribute('data-state', 'synced', { timeout: 15_000 });
 
   const other = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
   await login(other);

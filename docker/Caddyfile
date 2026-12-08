@@ -2,8 +2,11 @@
 	admin off
 	auto_https off
 	servers {
-		# Keep X-Forwarded-* from the reverse proxy in front of Novio (Traefik, NPM…).
-		trusted_proxies static private_ranges
+		# Client IP given by the reverse proxy in front of Novio (Traefik, NPM…): trusted from the
+		# private ranges and from TRUSTED_PROXIES (e.g. "198.51.100.0/24" for a proxy on a Docker
+		# network outside them). Strict: the right-most untrusted address, which a client cannot forge.
+		trusted_proxies static private_ranges {$TRUSTED_PROXIES}
+		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For X-Real-IP
 	}
 }
@@ -15,16 +18,22 @@
 	respond @health "ok" 200
 
 	handle /api/* {
-		reverse_proxy {$API_UPSTREAM:api:3000}
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# OAuth discovery of the MCP connector (/api/mcp), answered by the api.
 	handle /.well-known/oauth-* {
-		reverse_proxy {$API_UPSTREAM:api:3000}
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	handle /collab* {
-		reverse_proxy {$COLLAB_UPSTREAM:collab:3001}
+		reverse_proxy {$COLLAB_UPSTREAM:collab:3001} {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	handle {

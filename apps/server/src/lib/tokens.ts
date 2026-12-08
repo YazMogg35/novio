@@ -8,6 +8,8 @@ export interface AccessClaims {
   userId: string;
   sessionId: string;
   role: 'admin' | 'member';
+  /** Token of an MCP connection: only accepted by the MCP endpoint (see plugins/auth.ts). */
+  mcp?: boolean;
 }
 
 export class TokenService {
@@ -21,7 +23,11 @@ export class TokenService {
   }
 
   signAccess(claims: AccessClaims): Promise<string> {
-    return new SignJWT({ sid: claims.sessionId, role: claims.role })
+    return new SignJWT({
+      sid: claims.sessionId,
+      role: claims.role,
+      ...(claims.mcp ? { mcp: true } : {}),
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(claims.userId)
       .setIssuer(ISSUER)
@@ -42,6 +48,7 @@ export class TokenService {
       userId: payload.sub,
       sessionId: payload.sid,
       role: payload.role === 'admin' ? 'admin' : 'member',
+      mcp: payload.mcp === true,
     };
   }
 

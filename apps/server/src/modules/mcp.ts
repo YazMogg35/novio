@@ -1,10 +1,21 @@
 // MCP connector (`/api/mcp`, Streamable HTTP, stateless): AI assistants (Claude, ChatGPT…) search,
 // read and write the user's notes. Every tool calls the REST API with the caller's own access token
-// (OAuth grant = session of type "mcp"): same permissions, validation and real-time events.
+// (OAuth grant = session of type "mcp"): same permissions, validation and real-time events, narrowed
+// by the rights of the connection (per workspace and type of content, `sessions.mcp_permissions`).
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { pages, sessions } from '@novio/db';
+import {
+  FULL_MCP_PERMISSIONS,
+  MCP_CATEGORIES,
+  mcpAccessFor,
+  mcpAllows,
+  type McpCategory,
+  type McpPermissions,
+} from '@novio/shared';
 import type {
   Database,
   DbProperty,
@@ -18,6 +29,7 @@ import type {
   Workspace,
 } from '@novio/shared';
 import type { AppContext } from '../context';
+import { MCP_INTERNAL_HEADER, mcpInternalSecret } from '../plugins/auth';
 
 /** Metadata URL announced to clients without a valid token (RFC 9728). */
 export const resourceMetadataUrl = (ctx: AppContext) =>
@@ -35,6 +47,7 @@ function apiAs(app: FastifyInstance, authorization: string): Api {
       url,
       headers: {
         authorization,
+        [MCP_INTERNAL_HEADER]: mcpInternalSecret,
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { payload: JSON.stringify(body) } : {}),
@@ -116,7 +129,88 @@ function storedValue(prop: DbProperty, input: unknown): DbValue {
   }
 }
 
-function buildServer(ctx: AppContext, api: Api) {
+const CATEGORY_LABEL: Record<McpCategory, string> = {
+  pages: 'les pages',
+  journal: 'le journal',
+  databases: 'les bases de données',
+  meetings: 'les notes de réunion',
+};
+
+/** Rights of the connection, and type of content of each page (from its ancestors). */
+function connectionRights(ctx: AppContext, sessionId: string) {
+  let permissions: Promise<McpPermissions> | undefined;
+  const load = () =>
+    (permissions ??= ctx.db
+      .select({ value: sessions.mcpPermissions })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .then(([row]) => (row?.value as McpPermissions | null) ?? FULL_MCP_PERMISSIONS));
+  const categories = new Map<string, Promise<(pageId: string) => McpCategory>>();
+  const categoriesOf = (workspaceId: string) => {
+    let found = categories.get(workspaceId);
+    if (!found) {
+      found = ctx.db
+        .select({
+          id: pages.id,
+          parentId: pages.parentId,
+          kind: pages.kind,
+          systemRole: pages.systemRole,
+          journalDate: pages.journalDate,
+        })
+        .from(pages)
+        .where(eq(pages.workspaceId, workspaceId))
+        .then((rows) => {
+          const byId = new Map(rows.map((r) => [r.id, r]));
+          const memo = new Map<string, McpCategory>();
+          const category = (id: string, depth = 0): McpCategory => {
+            const known = memo.get(id);
+            if (known) return known;
+            const row = byId.get(id);
+            if (!row) return 'pages';
+            const own: McpCategory | null =
+              row.kind === 'database' || row.kind === 'db_row'
+                ? 'databases'
+                : row.systemRole === 'journal' || row.journalDate
+                  ? 'journal'
+                  : row.systemRole === 'meetings'
+                    ? 'meetings'
+                    : null;
+            const result =
+              own ?? (row.parentId && depth < 100 ? category(row.parentId, depth + 1) : 'pages');
+            memo.set(id, result);
+            return result;
+          };
+          return (pageId: string) => category(pageId);
+        });
+      categories.set(workspaceId, found);
+    }
+    return found;
+  };
+
+  const allows = async (workspaceId: string, category: McpCategory, needed: 'read' | 'write') =>
+    mcpAllows(mcpAccessFor(await load(), workspaceId, category), needed);
+  return {
+    allows,
+    categoryOf: async (workspaceId: string, pageId: string) =>
+      (await categoriesOf(workspaceId))(pageId),
+    /** Whether the connection may see anything in the workspace. */
+    async reaches(workspaceId: string) {
+      const p = await load();
+      const access = p.workspaces[workspaceId] ?? p.default;
+      return MCP_CATEGORIES.some((c) => access[c] !== 'none');
+    },
+    async require(workspaceId: string, category: McpCategory, needed: 'read' | 'write') {
+      if (!(await allows(workspaceId, category, needed)))
+        throw new ApiCallError(
+          `Ce connecteur n’a pas le droit ${needed === 'read' ? 'de lire' : 'd’écrire dans'} ` +
+            `${CATEGORY_LABEL[category]} de cet espace (réglage dans Novio : Paramètres › ` +
+            'Connecteurs IA › Droits).',
+        );
+    },
+  };
+}
+
+function buildServer(ctx: AppContext, api: Api, rights: ReturnType<typeof connectionRights>) {
   const server = new McpServer(
     { name: 'novio', title: 'Novio', version: process.env.NOVIO_VERSION ?? 'dev' },
     {
@@ -131,6 +225,25 @@ function buildServer(ctx: AppContext, api: Api) {
   const pageUrl = (p: { id: string; workspaceId: string }) =>
     `${ctx.config.PUBLIC_URL}/w/${p.workspaceId}/p/${p.id}`;
   const workspaces = () => api<Workspace[]>('GET', '/api/workspaces/');
+  /** Active workspaces the connection may see something in. */
+  const reachable = async () => {
+    const list = (await workspaces()).filter((w) => !w.archivedAt);
+    const ok = await Promise.all(list.map((w) => rights.reaches(w.id)));
+    return list.filter((_, i) => ok[i]);
+  };
+  const requireWorkspace = async (workspaceId: string) => {
+    if (!(await rights.reaches(workspaceId)))
+      throw new ApiCallError('Ce connecteur n’a pas accès à cet espace.');
+  };
+  /** Keeps the items the connection may read. */
+  const readable = async <T extends { id: string }>(workspaceId: string, items: T[]) => {
+    const ok = await Promise.all(
+      items.map(async (item) =>
+        rights.allows(workspaceId, await rights.categoryOf(workspaceId, item.id), 'read'),
+      ),
+    );
+    return items.filter((_, i) => ok[i]);
+  };
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
@@ -143,11 +256,7 @@ function buildServer(ctx: AppContext, api: Api) {
       annotations: readOnly,
     },
     () =>
-      run(async () =>
-        (await workspaces())
-          .filter((w) => !w.archivedAt)
-          .map((w) => ({ id: w.id, name: w.name, role: w.role })),
-      ),
+      run(async () => (await reachable()).map((w) => ({ id: w.id, name: w.name, role: w.role }))),
   );
 
   server.registerTool(
@@ -166,15 +275,17 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ query, workspace_id, limit }) =>
       run(async () => {
-        const ids = workspace_id
-          ? [workspace_id]
-          : (await workspaces()).filter((w) => !w.archivedAt).map((w) => w.id);
+        if (workspace_id) await requireWorkspace(workspace_id);
+        const ids = workspace_id ? [workspace_id] : (await reachable()).map((w) => w.id);
         const results = await Promise.all(
           ids.map(async (ws) =>
             (
-              await api<SearchResult[]>(
-                'GET',
-                `/api/workspaces/${ws}/search?q=${encodeURIComponent(query)}&limit=${limit ?? 10}`,
+              await readable(
+                ws,
+                await api<SearchResult[]>(
+                  'GET',
+                  `/api/workspaces/${ws}/search?q=${encodeURIComponent(query)}&limit=${limit ?? 10}`,
+                ),
               )
             ).map((r) => ({ id: r.id, workspace_id: ws, title: r.title, snippet: r.snippet })),
           ),
@@ -199,7 +310,11 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ workspace_id, parent_id }) =>
       run(async () => {
-        const all = await api<PageSummary[]>('GET', `/api/workspaces/${workspace_id}/pages`);
+        await requireWorkspace(workspace_id);
+        const all = await readable(
+          workspace_id,
+          await api<PageSummary[]>('GET', `/api/workspaces/${workspace_id}/pages`),
+        );
         const childCount = new Map<string, number>();
         for (const p of all)
           if (p.parentId) childCount.set(p.parentId, (childCount.get(p.parentId) ?? 0) + 1);
@@ -228,6 +343,11 @@ function buildServer(ctx: AppContext, api: Api) {
     ({ page_id }) =>
       run(async () => {
         const page = await api<Page>('GET', `/api/pages/${page_id}`);
+        await rights.require(
+          page.workspaceId,
+          await rights.categoryOf(page.workspaceId, page.id),
+          'read',
+        );
         if (page.kind === 'database')
           return `« ${page.title} » est une base de données : utilisez query_database avec database_id = ${page.id}.`;
         if (page.kind === 'folder') {
@@ -266,6 +386,11 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ workspace_id, title, markdown, parent_id, shared }) =>
       run(async () => {
+        await rights.require(
+          workspace_id,
+          parent_id ? await rights.categoryOf(workspace_id, parent_id) : 'pages',
+          'write',
+        );
         const page = await api<Page>('POST', `/api/workspaces/${workspace_id}/pages`, {
           title,
           ...(markdown ? { markdown } : {}),
@@ -288,6 +413,12 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ page_id, markdown }) =>
       run(async () => {
+        const page = await api<Page>('GET', `/api/pages/${page_id}`);
+        await rights.require(
+          page.workspaceId,
+          await rights.categoryOf(page.workspaceId, page.id),
+          'write',
+        );
         await api('POST', `/api/pages/${page_id}/append`, { markdown });
         return 'Contenu ajouté.';
       }),
@@ -312,6 +443,7 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ workspace_id, markdown, date }) =>
       run(async () => {
+        await rights.require(workspace_id, 'journal', 'write');
         const me = await api<User>('GET', '/api/me/');
         const locale = me.locale === 'en' ? 'en-US' : 'fr-FR';
         const day =
@@ -354,6 +486,8 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ database_id, limit }) =>
       run(async () => {
+        const page = await api<Page>('GET', `/api/pages/${database_id}`);
+        await rights.require(page.workspaceId, 'databases', 'read');
         const [db, rows] = await Promise.all([
           api<Database>('GET', `/api/databases/${database_id}`),
           api<DbRow[]>('GET', `/api/databases/${database_id}/rows`),
@@ -397,6 +531,8 @@ function buildServer(ctx: AppContext, api: Api) {
     },
     ({ database_id, title, values }) =>
       run(async () => {
+        const page = await api<Page>('GET', `/api/pages/${database_id}`);
+        await rights.require(page.workspaceId, 'databases', 'write');
         const db = await api<Database>('GET', `/api/databases/${database_id}`);
         const stored: Record<string, DbValue> = {};
         for (const [name, value] of Object.entries(values ?? {})) {
@@ -435,7 +571,11 @@ export function mcpRoutes(ctx: AppContext): FastifyPluginAsync {
       } catch {
         return challenge(reply);
       }
-      const server = buildServer(ctx, apiAs(app, req.headers.authorization!));
+      const server = buildServer(
+        ctx,
+        apiAs(app, req.headers.authorization!),
+        connectionRights(ctx, req.auth!.sessionId),
+      );
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

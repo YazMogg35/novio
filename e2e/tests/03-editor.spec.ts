@@ -107,4 +107,27 @@ test.describe.serial('éditeur de blocs', () => {
       'Dossier parent',
     );
   });
+
+  test('flèches typographiques : -> devient →, annulable, pas dans le code', async ({ page }) => {
+    await login(page);
+    await newPage(page, 'Flèches');
+    await editor(page).click();
+    await page.keyboard.type(
+      'Résilié -> supprimé, retour <- ici, aller-retour <-> là, donc => fin',
+    );
+    await expect(editor(page)).toContainText(
+      'Résilié → supprimé, retour ← ici, aller-retour ↔ là, donc ⇒ fin',
+    );
+    // Backspace right after the conversion gives the typed text back.
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Tel quel ->');
+    await page.keyboard.press('Backspace');
+    await expect(editor(page)).toContainText('Tel quel ->');
+    // Code block: left as typed.
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('```');
+    await page.keyboard.press('Space');
+    await page.keyboard.type('x -> y');
+    await expect(page.locator('.novio-editor pre')).toHaveText('x -> y');
+  });
 });
