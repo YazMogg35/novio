@@ -324,3 +324,43 @@ test('coller un bloc de code au langage abrégé (`ts`) : la page reste affiché
   await expect(page.locator('.novio-editor select').first()).toHaveValue('typescript');
   await expect(page.locator('.novio-editor select').nth(1)).toHaveValue('text');
 });
+
+test('coller du Markdown copié sous Windows (CRLF) puis copier le bloc de code', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await login(page);
+  await newDoc(page, 'Markdown Windows');
+  await page.locator('.novio-editor [contenteditable="true"]').click();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData(
+      'text/plain',
+      [
+        'Ouvrir :',
+        '```',
+        'https://pbx/webapi/admin/',
+        '```',
+        '',
+        '* **Login** : `TCX`',
+        '* Clé',
+      ].join('\r\n'),
+    );
+    document
+      .querySelector('.novio-editor [contenteditable="true"]')!
+      .dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+  });
+  await expect(page.locator('.novio-editor pre')).toHaveText('https://pbx/webapi/admin/');
+  await expect(page.locator('.novio-editor [data-content-type="bulletListItem"]')).toHaveCount(2);
+  await expect(page.locator('.novio-editor')).not.toContainText('```');
+
+  await page.locator('.novio-editor pre').hover();
+  await page.getByRole('button', { name: 'Copier le code' }).click();
+  await expect(page.getByText('Code copié')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'https://pbx/webapi/admin/',
+  );
+});

@@ -12,7 +12,7 @@ import { CommentsExtension, DefaultThreadStoreAuth } from '@blocknote/core/comme
 import { YjsThreadStore } from '@blocknote/core/yjs';
 import { ServerBlockNoteEditor } from '@blocknote/server-util';
 import { getDocument } from '@blocknote/server-util/dom';
-import { canonicalCodeLanguage } from '@novio/shared';
+import { canonicalCodeLanguage, normalizeLineEndings } from '@novio/shared';
 import * as Y from 'yjs';
 
 /*
@@ -98,7 +98,8 @@ function codeBlock() {
         return (
           props && {
             ...props,
-            language: canonicalCodeLanguage(props.language, languages, props.language),
+            // A fence without language is plain text (not the editor's default, JavaScript).
+            language: canonicalCodeLanguage(props.language, languages, props.language ?? 'text'),
           }
         );
       },
@@ -133,7 +134,8 @@ let editor: ServerEditor | null = null;
 
 /** Headless editor used for Markdown ⇄ blocks ⇄ Yjs conversions (created once per process). */
 export function getConverter(): ServerEditor {
-  editor ??= ServerBlockNoteEditor.create(
+  if (editor) return editor;
+  editor = ServerBlockNoteEditor.create(
     {
       schema: serverSchema,
       // Understands the comment marks present in documents (threads themselves are not converted).
@@ -150,5 +152,8 @@ export function getConverter(): ServerEditor {
     },
     domDocument,
   ) as ServerEditor;
+  // Files and text from Windows end lines with CRLF: normalized for every caller (imports, API).
+  const parse = editor.tryParseMarkdownToBlocks.bind(editor);
+  editor.tryParseMarkdownToBlocks = (markdown: string) => parse(normalizeLineEndings(markdown));
   return editor;
 }

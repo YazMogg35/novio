@@ -64,4 +64,25 @@ describe('BlockNote server conversion (spike)', () => {
     expect(languages).toEqual(['typescript', 'python', 'novio-unknown']);
     expect(await editor.blocksToMarkdownLossy(blocks)).toContain('```novio-unknown');
   });
+
+  it('reads Markdown with Windows line endings (CRLF): code blocks and lists', async () => {
+    const md = [
+      'Ouvrir :',
+      '```',
+      'https://x/admin/',
+      '```',
+      '',
+      '* **Login** : `TCX`',
+      '* Clé',
+    ].join('\r\n');
+    const blocks = await getConverter().tryParseMarkdownToBlocks(md);
+    expect(blocks.map((b) => b.type)).toEqual([
+      'paragraph',
+      'codeBlock',
+      'bulletListItem',
+      'bulletListItem',
+    ]);
+    // No language on the fence: plain text, not the editor's default (JavaScript).
+    expect(blocks[1]?.type === 'codeBlock' && blocks[1].props.language).toBe('text');
+  });
 });

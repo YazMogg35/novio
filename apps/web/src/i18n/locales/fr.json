@@ -214,7 +214,10 @@
     "offline": "Hors ligne — les modifications seront synchronisées au retour du réseau",
     "connecting": "Connexion…",
     "groupPeople": "Personnes",
-    "mentionHint": "Mentionner et notifier"
+    "mentionHint": "Mentionner et notifier",
+    "copyCode": "Copier le code",
+    "codeCopied": "Code copié",
+    "codeCopyFailed": "Impossible de copier le code"
   },
   "search": {
     "title": "Rechercher",

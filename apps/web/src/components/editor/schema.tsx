@@ -9,6 +9,7 @@ import {
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react';
 import { createContext, use } from 'react';
 import i18n from '@/i18n';
+import { toast } from 'sonner';
 import { Link } from 'react-router';
 import { canonicalCodeLanguage, type PageSummary } from '@novio/shared';
 import { PageIcon } from '@/components/page-icon';
@@ -139,7 +140,8 @@ function codeBlock() {
         return (
           props && {
             ...props,
-            language: canonicalCodeLanguage(props.language, languages, props.language),
+            // A fence without language is plain text (not the editor's default, JavaScript).
+            language: canonicalCodeLanguage(props.language, languages, props.language ?? 'text'),
           }
         );
       },
@@ -149,10 +151,41 @@ function codeBlock() {
         editor: Parameters<CodeBlockRender>[1],
       ) {
         const language = canonicalCodeLanguage(block.props.language, languages, 'text');
-        return render.call(this, { ...block, props: { ...block.props, language } }, editor);
+        const rendered = render.call(
+          this,
+          { ...block, props: { ...block.props, language } },
+          editor,
+        );
+        addCopyButton(rendered);
+        return rendered;
       },
     },
   } as typeof spec;
+}
+
+const COPY_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+
+/** "Copy" button of code blocks, also in read-only and public pages. */
+function addCopyButton(rendered: ReturnType<CodeBlockRender>) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'novio-code-copy';
+  button.contentEditable = 'false';
+  button.title = i18n.t('editor.copyCode');
+  button.setAttribute('aria-label', i18n.t('editor.copyCode'));
+  button.innerHTML = COPY_ICON;
+  // Keeps the cursor where it is; the feedback is a toast, the block's DOM is left untouched
+  // (ProseMirror would redraw the node on a mutation).
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    const code = rendered.contentDOM?.textContent ?? '';
+    navigator.clipboard.writeText(code).then(
+      () => toast.success(i18n.t('editor.codeCopied')),
+      () => toast.error(i18n.t('editor.codeCopyFailed')),
+    );
+  });
+  rendered.dom.appendChild(button);
 }
 
 export const schema = BlockNoteSchema.create({

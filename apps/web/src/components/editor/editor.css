@@ -116,3 +116,33 @@
 .novio-editor .bn-editor table th {
   border-color: var(--border);
 }
+
+/* Code blocks: "copy" button, shown on hover like the language selector. */
+.novio-editor .bn-block-content[data-content-type='codeBlock'] > .novio-code-copy {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.novio-editor .bn-block-content[data-content-type='codeBlock']:hover > .novio-code-copy,
+.novio-editor .bn-block-content[data-content-type='codeBlock'] > .novio-code-copy:focus-visible {
+  opacity: 0.6;
+}
+.novio-editor .bn-block-content[data-content-type='codeBlock'] > .novio-code-copy:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.1);
+}
+/* Touch screens: no hover, the button stays visible. */
+@media (hover: none) {
+  .novio-editor .bn-block-content[data-content-type='codeBlock'] > .novio-code-copy {
+    opacity: 0.6;
+  }
+}

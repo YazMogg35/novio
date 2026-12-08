@@ -25,7 +25,13 @@ import {
 } from '@blocknote/react';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PAGE_FRAGMENT, pageDocumentName, type Member, type PageSummary } from '@novio/shared';
+import {
+  normalizeLineEndings,
+  PAGE_FRAGMENT,
+  pageDocumentName,
+  type Member,
+  type PageSummary,
+} from '@novio/shared';
 import { FilePlus2, Link2, MessageSquareQuote, Sparkles, Table2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -340,8 +346,13 @@ function CollaborativeEditor({
         const images = [...(event.clipboardData?.files ?? [])].filter((f) =>
           f.type.startsWith('image/'),
         );
-        if (images.length === 0 || !isCopiedImage(event.clipboardData?.getData('text/html') ?? ''))
+        if (
+          images.length === 0 ||
+          !isCopiedImage(event.clipboardData?.getData('text/html') ?? '')
+        ) {
+          normalizeMarkdownPaste(editor);
           return defaultPasteHandler();
+        }
         void pasteImages(editor, images, async (file) => {
           const uploaded = await api.files.upload(workspaceId, file, file.name, pageId);
           rememberFileUrl(uploaded.id, uploaded.url);
@@ -630,6 +641,16 @@ function isCopiedImage(html: string): boolean {
   if (!html.trim()) return true;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return doc.querySelector('img') !== null && (doc.body.textContent ?? '').trim().length === 0;
+}
+
+const crlfSafeEditors = new WeakSet<object>();
+
+/** Markdown copied on Windows (CRLF line endings) keeps its code blocks and lists once pasted. */
+function normalizeMarkdownPaste(editor: Pick<NovioEditor, 'pasteMarkdown'>) {
+  if (crlfSafeEditors.has(editor)) return;
+  const pasteMarkdown = editor.pasteMarkdown.bind(editor);
+  editor.pasteMarkdown = (markdown: string) => pasteMarkdown(normalizeLineEndings(markdown));
+  crlfSafeEditors.add(editor);
 }
 
 /** Stores pasted image files and inserts them as image blocks at the cursor. */

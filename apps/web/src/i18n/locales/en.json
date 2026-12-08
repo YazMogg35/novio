@@ -214,7 +214,10 @@
     "offline": "Offline — changes will sync when the connection returns",
     "connecting": "Connecting…",
     "groupPeople": "People",
-    "mentionHint": "Mention and notify"
+    "mentionHint": "Mention and notify",
+    "copyCode": "Copy code",
+    "codeCopied": "Code copied",
+    "codeCopyFailed": "Could not copy the code"
   },
   "search": {
     "title": "Search",

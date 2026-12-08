@@ -350,7 +350,7 @@ describe('Ask my notes (RAG)', () => {
         method: 'POST',
         url: `/api/workspaces/${alice.workspaceId}/pages`,
         headers: bearer(alice),
-        payload: { title: 'Todo', markdown: '- Migrer le NAS vers Héraclès' },
+        payload: { title: 'Todo', markdown: '- Migrer le NAS vers Hélios' },
       })
     ).json<Page>();
     const ask = (body: Record<string, unknown>) =>

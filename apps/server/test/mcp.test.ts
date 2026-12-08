@@ -147,7 +147,7 @@ describe('MCP connector (OAuth + tools)', () => {
       (
         await call(token, 'create_page', {
           workspace_id: ws,
-          title: 'Projet Héraclès',
+          title: 'Projet Hélios',
           markdown: '## Objectif\n\nMigrer le **NAS** avant mars.',
         })
       ).text,
@@ -159,15 +159,15 @@ describe('MCP connector (OAuth + tools)', () => {
       markdown: '- Commander les disques',
     });
     const read = await call(token, 'read_page', { page_id: created.id });
-    expect(read.text).toContain('# Projet Héraclès');
+    expect(read.text).toContain('# Projet Hélios');
     expect(read.text).toContain('Migrer le **NAS** avant mars.');
     expect(read.text).toContain('Commander les disques');
 
-    const found = await call(token, 'search_notes', { query: 'heracles' });
+    const found = await call(token, 'search_notes', { query: 'helios' });
     expect(found.text).toContain(created.id);
 
     const listed = await call(token, 'list_pages', { workspace_id: ws });
-    expect(listed.text).toContain('Projet Héraclès');
+    expect(listed.text).toContain('Projet Hélios');
 
     const journal = JSON.parse(
       (
