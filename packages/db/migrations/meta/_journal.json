@@ -134,6 +134,13 @@
       "when": 1796743715043,
       "tag": "0018_mcp_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796804568417,
+      "tag": "0019_page_width",
+      "breakpoints": true
     }
   ]
 }

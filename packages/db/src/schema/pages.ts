@@ -41,6 +41,8 @@ export const pages = pgTable(
     }),
     coverOffset: real('cover_offset').notNull().default(50),
     fullWidth: boolean('full_width').notNull().default(false),
+    /** Width of the page: standard, wide or full; null = the reader's own default. */
+    width: text('width').$type<'normal' | 'wide' | 'full'>(),
     /** Template pages are listed apart and instantiated with POST /pages/:id/instantiate. */
     isTemplate: boolean('is_template').notNull().default(false),
     /** Locked pages are read-only for everyone until unlocked. */

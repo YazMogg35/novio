@@ -114,10 +114,16 @@
     "titlePlaceholder": "Sans titre",
     "addIcon": "Ajouter une icône",
     "removeIcon": "Retirer l'icône",
-    "fullWidth": "Pleine largeur",
     "notFound": "Cette page n'existe pas ou vous n'y avez pas accès.",
     "changeIcon": "Changer l'icône",
-    "readOnly": "Lecture seule"
+    "readOnly": "Lecture seule",
+    "width": {
+      "title": "Largeur de la page",
+      "default": "Par défaut ({{width}})",
+      "normal": "Standard",
+      "wide": "Large",
+      "full": "Pleine largeur"
+    }
   },
   "trash": {
     "title": "Corbeille",
@@ -669,9 +675,9 @@
       "serif": "Serif",
       "mono": "Mono"
     },
-    "fullWidth": "Pleine largeur",
-    "fullWidthHint": "Toutes les pages occupent la largeur de l’écran.",
-    "spellcheck": "Correcteur orthographique"
+    "spellcheck": "Correcteur orthographique",
+    "width": "Largeur des pages",
+    "widthHint": "Largeur par défaut de vos pages ; chaque page peut avoir la sienne (menu ⋯)."
   },
   "shortcuts": {
     "title": "Raccourcis clavier",

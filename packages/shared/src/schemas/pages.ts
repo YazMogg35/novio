@@ -6,6 +6,9 @@ export const pageVisibility = z.enum(['private', 'workspace']);
 export type PageVisibility = z.infer<typeof pageVisibility>;
 
 export const pageKind = z.enum(['page', 'database', 'db_row', 'folder']);
+/** Width of a page: standard (reading), wide, or the whole screen. */
+export const pageWidth = z.enum(['normal', 'wide', 'full']);
+export type PageWidth = z.infer<typeof pageWidth>;
 /** Order of the sub-pages: by position (drag and drop) or alphabetical. */
 export const childrenOrder = z.enum(['manual', 'title']);
 export type ChildrenOrder = z.infer<typeof childrenOrder>;
@@ -35,7 +38,10 @@ export type PageSummary = z.infer<typeof pageSummarySchema>;
 export const pageSchema = pageSummarySchema.extend({
   coverFileId: idSchema.nullable(),
   coverOffset: z.number(),
+  /** Same as `width === 'full'` (clients from before the three widths). */
   fullWidth: z.boolean(),
+  /** Null: the reader's default width (Settings › Editor). */
+  width: pageWidth.nullable(),
   createdBy: idSchema,
   lastEditedBy: idSchema.nullable(),
   createdAt: isoDate,
@@ -74,6 +80,7 @@ export const updatePageBody = z
     coverFileId: idSchema.nullable(),
     coverOffset: z.number().min(0).max(100),
     fullWidth: z.boolean(),
+    width: pageWidth.nullable(),
     locked: z.boolean(),
     isTemplate: z.boolean(),
     childrenOrder,

@@ -37,6 +37,11 @@ export function AppLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const online = useOnline();
 
+  // The window never scrolls inside the application (see index.css).
+  useEffect(() => {
+    document.documentElement.classList.add('novio-app');
+    return () => document.documentElement.classList.remove('novio-app');
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {

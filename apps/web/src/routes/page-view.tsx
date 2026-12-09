@@ -43,6 +43,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -51,6 +53,7 @@ import { cn } from '@/lib/utils';
 import type { Page } from '@novio/shared';
 import { useWorkspaceContext } from './outlet-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { defaultWidth, PAGE_WIDTHS, pageWidthClass, pageWidthOf } from '@/lib/page-width';
 
 const PageEditor = lazy(() => import('@/components/editor/page-editor'));
 const DatabaseView = lazy(() => import('@/components/database/database-view'));
@@ -323,17 +326,37 @@ export function PageView({
                 </DropdownMenuItem>
               )}
               {editable && (
-                <DropdownMenuItem
-                  onSelect={() => update.mutate({ id: p.id, body: { fullWidth: !p.fullWidth } })}
-                >
-                  <span
-                    className={cn(
-                      'size-4 rounded-sm border',
-                      p.fullWidth && 'border-primary bg-primary',
-                    )}
-                  />
-                  {t('page.fullWidth')}
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                    {t('page.width.title')}
+                  </DropdownMenuLabel>
+                  {([null, ...PAGE_WIDTHS] as const).map((width) => {
+                    const current = (p.width ?? (p.fullWidth ? 'full' : null)) === width;
+                    return (
+                      <DropdownMenuItem
+                        key={width ?? 'default'}
+                        onSelect={() => update.mutate({ id: p.id, body: { width } })}
+                        aria-checked={current}
+                        role="menuitemradio"
+                      >
+                        <span
+                          className={cn(
+                            'flex size-4 items-center justify-center rounded-full border',
+                            current && 'border-primary',
+                          )}
+                        >
+                          {current && <span className="size-2 rounded-full bg-primary" />}
+                        </span>
+                        {width
+                          ? t(`page.width.${width}`)
+                          : t('page.width.default', {
+                              width: t(`page.width.${defaultWidth(user?.preferences.editor)}`),
+                            })}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -356,11 +379,7 @@ export function PageView({
         <div
           className={cn(
             'mx-auto px-6 pb-40 md:px-24',
-            p.fullWidth || user?.preferences.editor?.fullWidth
-              ? 'max-w-none'
-              : showComments || isDatabase
-                ? 'max-w-[1220px]'
-                : 'max-w-[900px]',
+            pageWidthClass(pageWidthOf(p, user?.preferences.editor), showComments || isDatabase),
             p.coverFileId ? (p.icon ? '-mt-10' : 'pt-8') : 'pt-16',
           )}
         >

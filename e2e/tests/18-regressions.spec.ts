@@ -366,3 +366,24 @@ test('coller du Markdown copié sous Windows (CRLF) puis copier le bloc de code'
     'https://pbx/webapi/admin/',
   );
 });
+
+test('ligne coupée en bas de l’écran : la fenêtre ne défile pas (pas de décalage du texte)', async ({
+  page,
+}) => {
+  await login(page);
+  await newDoc(page, 'Longue liste');
+  await page.locator('.novio-editor [contenteditable="true"]').click();
+  for (let i = 1; i <= 60; i++) {
+    await page.keyboard.type(`Ligne ${i}`);
+    await page.keyboard.press('Enter');
+  }
+  const viewport = page.viewportSize()!;
+  // The block handles of the line cut by the bottom edge go past the window.
+  await page.mouse.move(viewport.width / 2, viewport.height - 3);
+  await page.waitForTimeout(300);
+  const scrolled = await page.evaluate(() => {
+    window.scrollBy(0, 100);
+    return document.scrollingElement!.scrollTop;
+  });
+  expect(scrolled).toBe(0);
+});

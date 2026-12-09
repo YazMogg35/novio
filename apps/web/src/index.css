@@ -95,10 +95,21 @@
     @apply bg-background text-foreground font-sans antialiased;
     font-feature-settings: 'cv11', 'ss01';
   }
+  /* The application scrolls inside its panes, never the window: a floating element going past
+     the bottom edge (block handles of a line cut by the screen) would otherwise add a window
+     scrollbar and shift the whole page sideways. */
+  html.novio-app,
+  html.novio-app body {
+    overflow: hidden;
+  }
 }
 
 /* Printing / "Save as PDF": only the page itself, on white paper. */
 @media print {
+  html.novio-app,
+  html.novio-app body {
+    overflow: visible;
+  }
   html,
   body,
   #root {

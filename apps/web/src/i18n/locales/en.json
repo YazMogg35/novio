@@ -114,10 +114,16 @@
     "titlePlaceholder": "Untitled",
     "addIcon": "Add icon",
     "removeIcon": "Remove icon",
-    "fullWidth": "Full width",
     "notFound": "This page does not exist or you do not have access.",
     "changeIcon": "Change icon",
-    "readOnly": "Read only"
+    "readOnly": "Read only",
+    "width": {
+      "title": "Page width",
+      "default": "Default ({{width}})",
+      "normal": "Standard",
+      "wide": "Wide",
+      "full": "Full width"
+    }
   },
   "trash": {
     "title": "Trash",
@@ -669,9 +675,9 @@
       "serif": "Serif",
       "mono": "Mono"
     },
-    "fullWidth": "Full width",
-    "fullWidthHint": "Every page uses the full width of the screen.",
-    "spellcheck": "Spell checking"
+    "spellcheck": "Spell checking",
+    "width": "Page width",
+    "widthHint": "Default width of your pages; each page may have its own (⋯ menu)."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

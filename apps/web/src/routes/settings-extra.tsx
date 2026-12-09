@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useWorkspaces } from '@/lib/queries';
+import { defaultWidth, PAGE_WIDTHS } from '@/lib/page-width';
 import { cn } from '@/lib/utils';
 
 function Card({
@@ -94,14 +95,23 @@ export function EditorSection() {
           ))}
         </div>
       </Row>
-      <Row label={t('editorSettings.fullWidth')} hint={t('editorSettings.fullWidthHint')}>
-        <input
-          type="checkbox"
-          aria-label={t('editorSettings.fullWidth')}
-          className="size-4 accent-primary"
-          checked={prefs.fullWidth ?? false}
-          onChange={(e) => void save({ fullWidth: e.target.checked })}
-        />
+      <Row label={t('editorSettings.width')} hint={t('editorSettings.widthHint')}>
+        <div className="flex gap-2" role="radiogroup" aria-label={t('editorSettings.width')}>
+          {PAGE_WIDTHS.map((w) => (
+            <button
+              key={w}
+              role="radio"
+              aria-checked={defaultWidth(prefs) === w}
+              onClick={() => void save({ width: w, fullWidth: w === 'full' })}
+              className={cn(
+                'whitespace-nowrap rounded-md border px-3 py-1.5 text-sm',
+                defaultWidth(prefs) === w && 'border-primary bg-primary/10 font-medium',
+              )}
+            >
+              {t(`page.width.${w}`)}
+            </button>
+          ))}
+        </div>
       </Row>
       <Row label={t('editorSettings.spellcheck')}>
         <input

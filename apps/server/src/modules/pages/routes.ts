@@ -65,6 +65,7 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         coverFileId: page.coverFileId,
         coverOffset: page.coverOffset,
         fullWidth: page.fullWidth,
+        width: page.width ?? null,
         createdBy: page.createdBy,
         lastEditedBy: page.lastEditedBy,
         createdAt: page.createdAt.toISOString(),
@@ -312,9 +313,16 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             );
           if (!file) throw badRequest('Fichier de couverture introuvable');
         }
+        // Width (three levels) and the former full-width switch stay consistent.
+        const width =
+          req.body.width !== undefined
+            ? { width: req.body.width, fullWidth: req.body.width === 'full' }
+            : req.body.fullWidth !== undefined
+              ? { width: req.body.fullWidth ? ('full' as const) : null }
+              : {};
         const [updated] = await ctx.db
           .update(pages)
-          .set({ ...req.body, lastEditedBy: userId })
+          .set({ ...req.body, ...width, lastEditedBy: userId })
           .where(eq(pages.id, page.id))
           .returning();
         if (req.body.locked !== undefined && req.body.locked !== page.locked) {

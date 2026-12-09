@@ -46,6 +46,7 @@ export const publicPageSchema = z.object({
     coverUrl: z.string().nullable(),
     coverOffset: z.number(),
     fullWidth: z.boolean(),
+    width: z.enum(['normal', 'wide', 'full']).nullable(),
     updatedAt: isoDate,
   }),
   /** Yjs state (base64) without comment threads; null for an empty page. */

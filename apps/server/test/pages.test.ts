@@ -111,6 +111,20 @@ describe('page tree', () => {
       payload: { title: 'Réunion du lundi', icon: '🗓️', fullWidth: true },
     });
     expect(res.json()).toMatchObject({ title: 'Réunion du lundi', icon: '🗓️', fullWidth: true });
+    // The former switch and the three widths stay consistent.
+    expect(res.json()).toMatchObject({ width: 'full' });
+    const patch = (payload: object) =>
+      env.app.inject({
+        method: 'PATCH',
+        url: `/api/pages/${page.id}`,
+        headers: bearer(user),
+        payload,
+      });
+    expect((await patch({ width: 'wide' })).json()).toMatchObject({
+      width: 'wide',
+      fullWidth: false,
+    });
+    expect((await patch({ width: null })).json()).toMatchObject({ width: null, fullWidth: false });
   });
 
   it('lists the children of a folder alphabetically once asked (not in a database)', async () => {

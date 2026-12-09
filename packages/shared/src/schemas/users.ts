@@ -27,8 +27,10 @@ export const userPreferences = z.object({
   editor: z
     .object({
       font: z.enum(['sans', 'serif', 'mono']),
-      /** New pages open in full width. */
+      /** Former setting (true = full width), read when `width` is not set. */
       fullWidth: z.boolean(),
+      /** Default width of the pages (each page may set its own). */
+      width: z.enum(['normal', 'wide', 'full']),
       spellcheck: z.boolean(),
     })
     .partial()

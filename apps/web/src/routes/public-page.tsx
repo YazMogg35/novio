@@ -9,6 +9,7 @@ import { PublicDatabase, PublicRowProperties } from '@/components/database/publi
 import { PageIcon } from '@/components/page-icon';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { pageWidthClass } from '@/lib/page-width';
 
 const StaticViewer = lazy(() => import('@/components/editor/static-viewer'));
 
@@ -82,7 +83,7 @@ export function PublicPageView() {
       <main
         className={cn(
           'mx-auto px-6 pb-32 md:px-24',
-          p.fullWidth ? 'max-w-none' : 'max-w-[900px]',
+          pageWidthClass(p.width ?? (p.fullWidth ? 'full' : 'normal')),
           p.coverUrl ? (p.icon ? '-mt-10' : 'pt-8') : 'pt-16',
         )}
       >

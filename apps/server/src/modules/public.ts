@@ -247,6 +247,7 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             coverUrl: target!.coverFileId ? signFileUrl(ctx, target!.coverFileId).url : null,
             coverOffset: target!.coverOffset,
             fullWidth: target!.fullWidth,
+            width: target!.width ?? null,
             updatedAt: target!.updatedAt.toISOString(),
           },
           ydoc,
