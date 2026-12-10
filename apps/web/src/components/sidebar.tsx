@@ -31,6 +31,7 @@ import {
   Search,
   Sparkles,
   Settings,
+  Shapes,
   SquarePen,
   Table2,
   Star,
@@ -211,7 +212,7 @@ export function Sidebar({
     opts: {
       parentId?: string;
       visibility?: 'private' | 'workspace';
-      kind?: 'page' | 'database' | 'folder';
+      kind?: 'page' | 'database' | 'folder' | 'whiteboard';
     } = {},
   ) => {
     const page = await mutations.create.mutateAsync(opts);
@@ -557,7 +558,7 @@ function Section({
   title: string;
   onAdd?: () => void;
   /** "+" offering a page or a folder (instead of `onAdd`). */
-  onAddPage?: (kind: 'page' | 'folder') => void;
+  onAddPage?: (kind: NewPageKind) => void;
   addLabel?: string;
   onDropPage?: (pageId: string) => void;
   children: ReactNode;
@@ -610,7 +611,9 @@ function Section({
   );
 }
 
-/** "+" of the sidebar: a new page or a new folder at this place. */
+type NewPageKind = 'page' | 'folder' | 'whiteboard';
+
+/** "+" of the sidebar: a new page, folder or whiteboard at this place. */
 function AddPageMenu({
   label,
   className,
@@ -618,7 +621,7 @@ function AddPageMenu({
 }: {
   label: string;
   className?: string;
-  onAdd: (kind: 'page' | 'folder') => void;
+  onAdd: (kind: NewPageKind) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -643,6 +646,10 @@ function AddPageMenu({
           <FolderPlus />
           {t('folder.new')}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd('whiteboard')}>
+          <Shapes />
+          {t('whiteboard.new')}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -654,7 +661,10 @@ interface TreeProps {
   toggle: (id: string, force?: boolean) => void;
   canEdit: boolean;
   mutations: ReturnType<typeof usePageMutations>;
-  createPage: (opts?: { parentId?: string; kind?: 'page' | 'folder' }) => Promise<void>;
+  createPage: (opts?: {
+    parentId?: string;
+    kind?: 'page' | 'folder' | 'whiteboard';
+  }) => Promise<void>;
   favoriteIds: Set<string>;
   parentOf: (id: string) => string | null | undefined;
   onMove: (draggedId: string, body: MovePageBody) => void;
@@ -690,7 +700,7 @@ function TreeRow({
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(node.title);
   // A database's rows are opened from the database itself, never listed in the tree.
-  const expandable = !leaf && node.kind !== 'database';
+  const expandable = !leaf && node.kind !== 'database' && node.kind !== 'whiteboard';
   const alphabetical = node.childrenOrder === 'title';
   const isOpen = expandable && expanded.has(node.id);
   const active = pageId === node.id;
@@ -916,6 +926,7 @@ function TreeRow({
               </Button>
             )}
             {!leaf &&
+              node.kind !== 'whiteboard' &&
               (node.kind === 'database' ? (
                 // A database holds rows only.
                 <Button

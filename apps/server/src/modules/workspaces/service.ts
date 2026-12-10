@@ -1,11 +1,37 @@
 import { and, eq } from 'drizzle-orm';
-import { workspaceMembers, workspaces, type Database } from '@novio/db';
+import { users, workspaceMembers, workspaces, type Database } from '@novio/db';
 import type { Workspace, WorkspaceRole } from '@novio/shared';
+import type { AppContext } from '../../context';
 import { forbidden, notFound } from '../../lib/errors';
 import { uniqueSlug } from '../../lib/slug';
+import { getInstanceSettings } from '../settings';
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type DbOrTx = Database | Tx;
+
+/**
+ * Where accounts are created by invitation, only the administrators of the instance invite people
+ * who have no account yet (a share or an invitation would otherwise let anyone create accounts).
+ * People who already have an account can be invited or shared with by everyone, and public links
+ * need no account at all.
+ */
+export async function assertMayInvite(
+  ctx: AppContext,
+  auth: { role: string },
+  email: string,
+): Promise<void> {
+  if (auth.role === 'admin') return;
+  if ((await getInstanceSettings(ctx)).registrationMode !== 'invite') return;
+  const [existing] = await ctx.db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email));
+  if (!existing)
+    throw forbidden(
+      'Cette personne n’a pas encore de compte : seul un administrateur peut l’inviter. Pour lui montrer une page sans compte, utilisez un lien public.',
+      'INVITE_ADMIN_ONLY',
+    );
+}
 
 export const ROLE_RANK: Record<WorkspaceRole, number> = { guest: 0, member: 1, admin: 2, owner: 3 };
 

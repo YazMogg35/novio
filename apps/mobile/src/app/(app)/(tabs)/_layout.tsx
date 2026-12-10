@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import { Pressable, type ColorValue } from 'react-native';
+import { Alert, Pressable, type ColorValue } from 'react-native';
 import { useCreateNote } from '@/lib/create-note';
 import { t } from '@/lib/i18n';
 import { usePalette } from '@/lib/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-/** Bottom tab bar: home, docs, journal and a "new doc" action. */
+/** Bottom tab bar: home, docs, journal and a "new doc" action (long press: doc or whiteboard). */
 export default function TabsLayout() {
   const c = usePalette();
   const createNote = useCreateNote();
@@ -49,6 +49,16 @@ export default function TabsLayout() {
               accessibilityRole="button"
               accessibilityLabel={t.newDoc}
               onPress={() => void createNote()}
+              onLongPress={() =>
+                Alert.alert(t.newDoc, undefined, [
+                  { text: t.newDoc, onPress: () => void createNote() },
+                  {
+                    text: t.newWhiteboard,
+                    onPress: () => void createNote(undefined, 'whiteboard'),
+                  },
+                  { text: t.cancel, style: 'cancel' },
+                ])
+              }
               style={props.style}
             >
               {props.children}

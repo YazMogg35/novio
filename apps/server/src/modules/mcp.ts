@@ -40,11 +40,13 @@ class ApiCallError extends Error {}
 type Api = <T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown) => Promise<T>;
 
 /** Calls the REST API as the connected user. */
-function apiAs(app: FastifyInstance, authorization: string): Api {
+function apiAs(app: FastifyInstance, authorization: string, clientIp: string): Api {
   return async (method, url, body) => {
     const res = await app.inject({
       method,
       url,
+      // Counted against the caller, not against one address shared by every connector.
+      remoteAddress: clientIp,
       headers: {
         authorization,
         [MCP_INTERNAL_HEADER]: mcpInternalSecret,
@@ -301,7 +303,7 @@ function buildServer(ctx: AppContext, api: Api, rights: ReturnType<typeof connec
       title: 'Parcourir les pages',
       description:
         'Liste les pages d’un espace (arborescence) : à la racine, ou les enfants de parent_id. ' +
-        'kind vaut page, folder, database ou db_row (ligne de base).',
+        'kind vaut page, folder, whiteboard (tableau blanc), database ou db_row (ligne de base).',
       inputSchema: {
         workspace_id: z.string().uuid(),
         parent_id: z.string().uuid().optional().describe('Absent : pages à la racine'),
@@ -354,6 +356,8 @@ function buildServer(ctx: AppContext, api: Api, rights: ReturnType<typeof connec
           return `« ${page.title} » est un dossier : utilisez list_pages avec parent_id = ${page.id}.`;
         }
         const content = await api<PageMarkdown>('GET', `/api/pages/${page_id}/markdown`);
+        if (page.kind === 'whiteboard')
+          content.markdown = `(Tableau blanc : textes présents, de haut en bas)\n\n${content.markdown || '(vide)'}`;
         const path = page.breadcrumb.map((b) => b.title || 'Sans titre').join(' › ');
         return [
           `# ${page.title || 'Sans titre'}`,
@@ -573,7 +577,7 @@ export function mcpRoutes(ctx: AppContext): FastifyPluginAsync {
       }
       const server = buildServer(
         ctx,
-        apiAs(app, req.headers.authorization!),
+        apiAs(app, req.headers.authorization!, req.ip),
         connectionRights(ctx, req.auth!.sessionId),
       );
       const transport = new StreamableHTTPServerTransport({

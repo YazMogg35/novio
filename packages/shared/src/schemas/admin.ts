@@ -10,6 +10,13 @@ export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 
 export const updateInstanceSettingsBody = instanceSettingsSchema.partial();
 
+/** Settings as shown to administrators, with what the server was started with. */
+export const adminSettingsSchema = instanceSettingsSchema.extend({
+  /** The interactive API documentation is served on /api/docs (SWAGGER_ENABLED). */
+  apiDocs: z.boolean(),
+});
+export type AdminSettings = z.infer<typeof adminSettingsSchema>;
+
 export const adminUserSchema = z.object({
   id: idSchema,
   email: z.string(),

@@ -34,6 +34,7 @@ import {
 } from '../../lib/events';
 import { noContent } from '../../lib/schemas';
 import { requireAuth } from '../../plugins/auth';
+import { canReadFile } from '../files';
 import { getMemberRole } from '../workspaces/service';
 import { createDatabaseSchema } from '../databases';
 import {
@@ -182,7 +183,7 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           if (kind === 'database') await createDatabaseSchema(tx, created!.id);
           return created!;
         });
-        if (req.body.markdown?.trim() && kind !== 'folder') {
+        if (req.body.markdown?.trim() && kind !== 'folder' && kind !== 'whiteboard') {
           // Converted with the server-side editor (same as the Markdown import).
           const blocks = await markdownToBlocksSimple(req.body.markdown);
           const doc = getConverter().blocksToYDoc(blocks as never, PAGE_FRAGMENT);
@@ -306,12 +307,14 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           throw badRequest('Les lignes d’une base sont triées par ses vues', 'INVALID_ORDER');
         if (req.body.coverFileId) {
           const [file] = await ctx.db
-            .select({ id: files.id })
+            .select()
             .from(files)
             .where(
               and(eq(files.id, req.body.coverFileId), eq(files.workspaceId, page.workspaceId)),
             );
-          if (!file) throw badRequest('Fichier de couverture introuvable');
+          // A cover makes the file readable by everyone who sees the page.
+          if (!file || !(await canReadFile(ctx.db, file, userId)))
+            throw badRequest('Fichier de couverture introuvable');
         }
         // Width (three levels) and the former full-width switch stay consistent.
         const width =
@@ -384,6 +387,7 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           throw badRequest('Une ligne ne peut pas quitter sa base de données', 'INVALID_MOVE');
         }
 
+        let reclassified: string[] = [];
         await ctx.db.transaction(async (tx) => {
           const position = await positionFor(
             tx,
@@ -398,10 +402,19 @@ export function pageRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             .set({ parentId, position, lastEditedBy: userId })
             .where(eq(pages.id, page.id));
           if (visibility !== page.visibility || ownerId !== page.ownerId) {
-            const ids = await subtreeIds(tx, page.id);
-            await tx.update(pages).set({ visibility, ownerId }).where(inArray(pages.id, ids));
+            reclassified = await subtreeIds(tx, page.id);
+            await tx
+              .update(pages)
+              .set({ visibility, ownerId })
+              .where(inArray(pages.id, reclassified));
           }
         });
+        // Made private or shared again, or moved under a page shared differently: documents open
+        // in real time re-authenticate.
+        if (reclassified.length === 0 && parentId !== page.parentId)
+          reclassified = await subtreeIds(ctx.db, page.id);
+        if (reclassified.length > 0)
+          await publishPageEvent(ctx.redis, { type: 'access-changed', pageIds: reclassified });
         await emit(page.workspaceId, [page.id]);
         return pageDto(await reload(page.id), userId);
       },

@@ -23,6 +23,8 @@ données, et l'application fonctionne sur ordinateur, sur téléphone et même h
 - **Un éditeur de pages agréable** : titres, listes, cases à cocher, tableaux, images, fichiers, encadrés,
   code… Tapez `/` pour insérer un bloc, `@` pour citer une autre page.
 - **Une arborescence libre** : pages, sous-pages et dossiers, à ranger par glisser-déposer.
+- **Tableaux blancs** : dessinez schémas et croquis à plusieurs, en temps réel, y compris hors ligne
+  et sur mobile ; import et export au format Excalidraw.
 - **Une bibliothèque** pour tout retrouver : pages récentes, favoris, pages partagées, pages privées et
   notes de réunion, avec qui les a créées et quand elles ont été modifiées.
 - **Recherche instantanée** dans les titres et le contenu (`Ctrl+K`), même sans les accents.

@@ -25,7 +25,7 @@ import type {
   DbValues,
   UpdateDatabaseBody,
 } from './schemas/databases';
-import type { AdminUser, InstanceSettings, MailStatus } from './schemas/admin';
+import type { AdminSettings, AdminUser, InstanceSettings, MailStatus } from './schemas/admin';
 import type { Passkey, PasskeyLoginOptions } from './schemas/passkeys';
 import type { SearchResult } from './schemas/search';
 import type {
@@ -110,6 +110,11 @@ export interface ApiClientOptions {
   refreshTokenStore?: RefreshTokenStore;
   /** Called when the session can no longer be refreshed (logged out / revoked). */
   onUnauthenticated?: () => void;
+  /**
+   * The server ended the session on purpose (revoked from another device, account disabled,
+   * stolen token detected): what the device kept for offline use must be erased.
+   */
+  onSessionRevoked?: () => void;
   onTokens?: (tokens: AuthTokensResponse) => void;
   /**
    * Supplies access tokens obtained elsewhere (e.g. the editor embedded in the mobile app asks the
@@ -192,7 +197,17 @@ export class ApiClient {
           stored ? { refreshToken: stored } : {},
         );
         if (!res.ok) {
-          await this.clearTokens();
+          // A refusal of the server ends the session here; an error on its side (502 of a proxy,
+          // maintenance) does not, and keeps the token for the next try.
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            await this.clearTokens();
+            const code = await res
+              .json()
+              .then((body) => (body as ErrorResponse).error?.code)
+              .catch(() => undefined);
+            if (code === 'SESSION_REVOKED' || code === 'TOKEN_REUSE')
+              this.opts.onSessionRevoked?.();
+          }
           return false;
         }
         await this.storeTokens((await res.json()) as AuthTokensResponse);
@@ -332,7 +347,8 @@ export class ApiClient {
     setMcpPermissions: (id: string, body: McpPermissions) =>
       this.request<McpPermissions>('PUT', `/api/me/sessions/${id}/mcp-permissions`, { body }),
     revokeOtherSessions: () => this.request<void>('DELETE', '/api/me/sessions'),
-    totpSetup: () => this.request<TotpSetupResponse>('POST', '/api/me/totp/setup'),
+    totpSetup: (password?: string) =>
+      this.request<TotpSetupResponse>('POST', '/api/me/totp/setup', { body: { password } }),
     totpEnable: (code: string) =>
       this.request<{ recoveryCodes: string[] }>('POST', '/api/me/totp/enable', { body: { code } }),
     totpDisable: (body: { code: string; password?: string }) =>
@@ -344,8 +360,10 @@ export class ApiClient {
         body: { code },
       }),
     passkeys: () => this.request<Passkey[]>('GET', '/api/me/passkeys'),
-    passkeyRegistrationOptions: () =>
-      this.request<Record<string, unknown>>('POST', '/api/me/passkeys/registration/options'),
+    passkeyRegistrationOptions: (password?: string) =>
+      this.request<Record<string, unknown>>('POST', '/api/me/passkeys/registration/options', {
+        body: { password },
+      }),
     registerPasskey: (response: unknown, name?: string) =>
       this.request<Passkey>('POST', '/api/me/passkeys/registration/verify', {
         body: { response, name },
@@ -693,12 +711,14 @@ export class ApiClient {
   };
 
   admin = {
-    settings: () => this.request<InstanceSettings>('GET', '/api/admin/settings'),
+    settings: () => this.request<AdminSettings>('GET', '/api/admin/settings'),
     updateSettings: (body: Partial<InstanceSettings>) =>
-      this.request<InstanceSettings>('PATCH', '/api/admin/settings', { body }),
+      this.request<AdminSettings>('PATCH', '/api/admin/settings', { body }),
     users: () => this.request<AdminUser[]>('GET', '/api/admin/users'),
     updateUser: (id: string, body: Partial<Pick<AdminUser, 'instanceRole' | 'disabled'>>) =>
       this.request<AdminUser>('PATCH', `/api/admin/users/${id}`, { body }),
+    resetUserTwoFactor: (id: string) =>
+      this.request<AdminUser>('POST', `/api/admin/users/${id}/reset-2fa`),
     mailStatus: () => this.request<MailStatus>('GET', '/api/admin/mail'),
     sendTestMail: (to?: string) =>
       this.request<void>('POST', '/api/admin/mail/test', { body: { to } }),

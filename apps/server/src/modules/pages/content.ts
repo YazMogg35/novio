@@ -9,6 +9,9 @@ import {
   idParams,
   PAGE_FRAGMENT,
   pageMarkdownSchema,
+  WHITEBOARD_ELEMENTS,
+  whiteboardText,
+  type WhiteboardElementLike,
 } from '@novio/shared';
 import { extractContent } from '../../collab/extract';
 import type { AppContext } from '../../context';
@@ -35,7 +38,12 @@ export async function documentMarkdown(ydoc: Buffer | null | undefined): Promise
       pageLink: (id) => `novio:page/${id}`,
       fileLink: () => null,
     });
-    return (await converter.blocksToMarkdownLossy(exported as never)).trim();
+    const markdown = (await converter.blocksToMarkdownLossy(exported as never)).trim();
+    // Whiteboard: its texts (shapes, labels), top to bottom.
+    const texts = whiteboardText(
+      doc.getMap<WhiteboardElementLike>(WHITEBOARD_ELEMENTS).values(),
+    ).map((text) => `- ${text.replace(/\s*\n\s*/g, ' ')}`);
+    return [markdown, texts.join('\n')].filter(Boolean).join('\n\n');
   } finally {
     doc.destroy();
   }

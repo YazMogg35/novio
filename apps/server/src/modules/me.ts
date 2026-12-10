@@ -8,6 +8,7 @@ import {
   idParams,
   recoveryCodesStatus,
   sessionSchema,
+  confirmPasswordBody,
   totpCodeBody,
   totpDisableBody,
   totpEnableResponse,
@@ -31,7 +32,9 @@ import {
   verifyTotp,
 } from '../lib/totp';
 import { markSessionsRevoked, requireAuth } from '../plugins/auth';
+import { invalidateResetLinks } from './auth/password-reset';
 import { verifySecondFactor } from './auth/second-factor';
+import { clearFailures, confirmPassword, reserveAttempt } from './auth/service';
 import { sendSecurityAlert } from './notify';
 import { toUserDto } from './users';
 
@@ -124,6 +127,7 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .update(users)
           .set({ passwordHash: await hashPassword(req.body.newPassword) })
           .where(eq(users.id, user.id));
+        await invalidateResetLinks(ctx, user.id);
         await revokeOthers(auth.userId, auth.sessionId);
         await sendSecurityAlert(ctx, user, 'password');
         reply.code(204).send(null);
@@ -291,12 +295,14 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         schema: {
           tags: ['me'],
           summary: 'Préparer la 2FA TOTP (secret + URL otpauth pour QR code)',
+          body: confirmPasswordBody,
           response: { 200: totpSetupResponse, 409: errorResponse },
         },
       },
       async (req) => {
         const user = await loadUser(requireAuth(req).userId);
         if (user.totpEnabledAt) throw conflict('La double authentification est déjà activée');
+        await confirmPassword(ctx, user, req.body?.password);
         const secret = generateTotpSecret();
         await ctx.db
           .update(users)
@@ -368,8 +374,11 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         const user = await loadUser(requireAuth(req).userId);
         if (!user.totpEnabledAt)
           throw badRequest("La double authentification n'est pas activée", 'TOTP_NOT_ENABLED');
+        // Same counter as the login: codes cannot be guessed from an open session either.
+        await reserveAttempt(ctx, user.email);
         if (!(await verifySecondFactor(ctx, user, req.body.code)))
           throw badRequest('Code invalide', 'INVALID_TOTP');
+        await clearFailures(ctx, user.email);
         const codes = await replaceRecoveryCodes(user.id);
         await sendSecurityAlert(ctx, user, 'recovery_codes');
         return { recoveryCodes: codes };
@@ -393,6 +402,7 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         const user = await loadUser(requireAuth(req).userId);
         if (!user.totpEnabledAt)
           throw badRequest("La double authentification n'est pas activée", 'TOTP_NOT_ENABLED');
+        await reserveAttempt(ctx, user.email);
         if (
           user.passwordHash &&
           !(await verifyPassword(user.passwordHash, req.body.password ?? ''))
@@ -401,6 +411,7 @@ export function meRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         }
         if (!(await verifySecondFactor(ctx, user, req.body.code)))
           throw badRequest('Code invalide', 'INVALID_TOTP');
+        await clearFailures(ctx, user.email);
         await ctx.db.transaction(async (tx) => {
           await tx
             .update(users)

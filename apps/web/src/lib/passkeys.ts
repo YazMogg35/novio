@@ -14,8 +14,9 @@ export async function loginWithPasskey() {
   return api.auth.passkeyLogin(challengeId, response);
 }
 
-export async function registerPasskey(name: string) {
-  const options = await api.me.passkeyRegistrationOptions();
+/** `password`: asked again by the server when the account has one. */
+export async function registerPasskey(name: string, password?: string) {
+  const options = await api.me.passkeyRegistrationOptions(password);
   const response = await startRegistration({ optionsJSON: options as never });
   return api.me.registerPasskey(response, name);
 }

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { AppContext } from '../context';
+import { publishPageEvent } from '../lib/events';
 import { randomToken } from '../lib/crypto';
 import { forbidden, unauthorized } from '../lib/errors';
 
@@ -38,6 +39,8 @@ export async function markSessionsRevoked(ctx: AppContext, sessionIds: string[])
   for (const id of sessionIds)
     pipeline.set(revokedKey(id), '1', 'EX', ctx.config.ACCESS_TOKEN_TTL + 60);
   await pipeline.exec();
+  // Documents these sessions have open in real time are closed at once.
+  await publishPageEvent(ctx.redis, { type: 'sessions-revoked', sessionIds }).catch(() => 0);
 }
 
 export const authPlugin = fp<{ ctx: AppContext }>(async (app, { ctx }) => {

@@ -6,6 +6,7 @@ import * as Y from 'yjs';
 import { pageContents, pageVersions } from '@novio/db';
 import {
   PAGE_FRAGMENT,
+  WHITEBOARD_ELEMENTS,
   pageDocumentName,
   type Page,
   type PublicLink,
@@ -167,6 +168,62 @@ describe('version history', () => {
     provider.destroy();
   }, 40_000);
 
+  it('keeps versions of a whiteboard holding only shapes, and restores them', async () => {
+    // Collaboration server started by the previous test.
+    if (!collab) {
+      collab = createCollabServer(env.ctx);
+      await collab.listen();
+    }
+    const user = await registerUser(env);
+    const page = await createPage(user, { title: 'Croquis', kind: 'whiteboard' });
+    const document = new Y.Doc();
+    const provider = new HocuspocusProvider({
+      url: `ws://127.0.0.1:${COLLAB_PORT}`,
+      name: pageDocumentName(page.id),
+      document,
+      token: user.accessToken,
+    });
+    await new Promise<void>((resolve) => provider.on('synced', () => resolve()));
+    const elements = document.getMap<{ id: string; type: string; width: number; version: number }>(
+      WHITEBOARD_ELEMENTS,
+    );
+    const versionsOf = () =>
+      env.ctx.db.select().from(pageVersions).where(eq(pageVersions.pageId, page.id));
+
+    // No text at all: a first version anyway.
+    elements.set('box', { id: 'box', type: 'rectangle', width: 100, version: 1 });
+    await expect
+      .poll(async () => (await versionsOf()).length, { timeout: 15_000, interval: 250 })
+      .toBe(1);
+    // Older than VERSION_INTERVAL_MINUTES: the next change of the drawing is a new version.
+    await env.ctx.db
+      .update(pageVersions)
+      .set({ createdAt: new Date(Date.now() - 24 * 3600_000) })
+      .where(eq(pageVersions.pageId, page.id));
+    elements.set('box', { id: 'box', type: 'rectangle', width: 300, version: 2 });
+    await expect
+      .poll(async () => (await versionsOf()).length, { timeout: 15_000, interval: 250 })
+      .toBe(2);
+
+    const [first] = (
+      await env.app.inject({
+        method: 'GET',
+        url: `/api/pages/${page.id}/versions`,
+        headers: bearer(user),
+      })
+    )
+      .json<VersionSummary[]>()
+      .slice(-1);
+    const res = await env.app.inject({
+      method: 'POST',
+      url: `/api/pages/${page.id}/versions/${first!.id}/restore`,
+      headers: bearer(user),
+    });
+    expect(res.statusCode).toBe(204);
+    await expect.poll(() => elements.get('box')?.width, { timeout: 10_000 }).toBe(100);
+    provider.destroy();
+  }, 40_000);
+
   it('refuses restores on locked pages and for readers', async () => {
     const alice = await registerUser(env);
     const page = await createPage(alice, { title: 'Protégée', visibility: 'workspace' });
@@ -207,6 +264,25 @@ describe('version history', () => {
 });
 
 describe('public links', () => {
+  it('shows the page with its own width, otherwise the publisher’s default width', async () => {
+    const alice = await registerUser(env);
+    const page = await createPage(alice, { title: 'Large' });
+    const as = (method: 'PATCH' | 'PUT', url: string, payload: object) =>
+      env.app.inject({ method, url, headers: bearer(alice), payload });
+    await as('PATCH', '/api/me', { preferences: { editor: { width: 'wide' } } });
+    const link = (await as('PUT', `/api/pages/${page.id}/public-link`, {})).json<PublicLink>();
+    const token = link.url!.split('/s/')[1]!;
+    const width = async () =>
+      (await env.app.inject({ method: 'GET', url: `/api/public/${token}` })).json<PublicPage>().page
+        .width;
+    // Anonymous visitors see what the publisher sees.
+    expect(await width()).toBe('wide');
+    await as('PATCH', `/api/pages/${page.id}`, { width: 'full' });
+    expect(await width()).toBe('full');
+    await as('PATCH', `/api/pages/${page.id}`, { width: null });
+    expect(await width()).toBe('wide');
+  });
+
   it('publishes a page (and sub-pages) read-only without comments, then revokes it', async () => {
     const alice = await registerUser(env);
     const root = await createPage(alice, { title: 'Guide public', icon: '📘' });

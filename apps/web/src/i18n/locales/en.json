@@ -59,7 +59,9 @@
       "oidc_email_exists": "An account already exists with this email. Log in with your password.",
       "oidc_not_allowed": "Account creation through SSO is disabled.",
       "oidc_no_email": "The SSO provider did not send an email address.",
-      "account_disabled": "This account is disabled."
+      "oidc_email_unverified": "The SSO provider did not confirm your e-mail address.",
+      "account_disabled": "This account is disabled.",
+      "unknown": "Sign-in failed."
     },
     "passkeyLogin": "Log in with a passkey",
     "passkeyFailed": "Passkey login was cancelled or refused.",
@@ -186,11 +188,15 @@
     "enable": "Enable",
     "makeAdmin": "Make admin",
     "makeMember": "Revoke admin",
+    "reset2fa": "Reset 2FA",
+    "reset2faConfirm": "Turn off two-factor authentication for {{name}}? They will sign in with their password only and be told by e-mail.",
+    "reset2faDone": "Two-factor authentication turned off",
     "disabled": "disabled",
     "apiDocs": "API documentation",
     "passkeys": "Passkeys",
     "passkeysHint": "Log in without a password using Face ID, Touch ID, Windows Hello, your phone or a security key.",
     "passkeyAdd": "Add a passkey",
+    "confirmPasswordHint": "Confirm your password to add a way to sign in.",
     "passkeyAdded": "Passkey added",
     "passkeyNamePrompt": "Name for this key (e.g. “MacBook”, “YubiKey”):",
     "passkeyUnsupported": "Passkeys require HTTPS (or localhost) and a compatible browser.",
@@ -887,5 +893,10 @@
     "changesPending_other": "{{count}} other changes waiting",
     "lastSynced": "Last synced at {{time}}",
     "neverSynced": "Not synced yet since the app was opened"
+  },
+  "whiteboard": {
+    "title": "Whiteboard",
+    "new": "New whiteboard",
+    "readOnly": "Read-only"
   }
 }

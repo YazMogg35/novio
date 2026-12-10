@@ -21,7 +21,13 @@ import { bytea, createdAt, id, positionText, tsvector, updatedAt } from './types
 import { workspaces } from './workspaces';
 
 export const pageVisibilityEnum = pgEnum('page_visibility', ['private', 'workspace']);
-export const pageKindEnum = pgEnum('page_kind', ['page', 'database', 'db_row', 'folder']);
+export const pageKindEnum = pgEnum('page_kind', [
+  'page',
+  'database',
+  'db_row',
+  'folder',
+  'whiteboard',
+]);
 
 export const pages = pgTable(
   'pages',

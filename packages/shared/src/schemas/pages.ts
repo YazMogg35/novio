@@ -5,7 +5,7 @@ import { dbValue } from './databases';
 export const pageVisibility = z.enum(['private', 'workspace']);
 export type PageVisibility = z.infer<typeof pageVisibility>;
 
-export const pageKind = z.enum(['page', 'database', 'db_row', 'folder']);
+export const pageKind = z.enum(['page', 'database', 'db_row', 'folder', 'whiteboard']);
 /** Width of a page: standard (reading), wide, or the whole screen. */
 export const pageWidth = z.enum(['normal', 'wide', 'full']);
 export type PageWidth = z.infer<typeof pageWidth>;
@@ -63,8 +63,8 @@ const icon = z.string().max(64).nullable();
 
 export const createPageBody = z.object({
   parentId: idSchema.nullable().optional(),
-  /** "database" creates a database (table / board / calendar) instead of a document. */
-  kind: z.enum(['page', 'database', 'folder']).optional(),
+  /** "database": table / board / calendar; "folder": container; "whiteboard": drawing canvas. */
+  kind: z.enum(['page', 'database', 'folder', 'whiteboard']).optional(),
   title: title.optional(),
   icon: icon.optional(),
   visibility: pageVisibility.optional(),
@@ -146,7 +146,18 @@ export type Backlink = z.infer<typeof backlinkSchema>;
 
 // ---------------------------------------------------------------------------------- journal
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ');
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ')
+  // A day of the calendar (not 2026-02-31), in a range every database accepts.
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00Z`);
+    return (
+      !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value &&
+      value >= '1900-01-01'
+    );
+  }, 'Date inexistante');
 
 export const journalQuery = z.object({ from: day, to: day });
 export const journalDayParams = z.object({ workspaceId: idSchema, date: day });

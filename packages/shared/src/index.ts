@@ -20,3 +20,4 @@ export * from './schemas/databases';
 export * from './database';
 export * from './code-language';
 export * from './text';
+export * from './whiteboard';

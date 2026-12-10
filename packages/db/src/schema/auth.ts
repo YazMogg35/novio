@@ -125,5 +125,7 @@ export const oauthClients = pgTable('oauth_clients', {
   id: id(),
   name: text('name').notNull(),
   redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  /** Last consent or token obtained through it; registrations never used are purged. */
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   createdAt: createdAt(),
 });

@@ -4,12 +4,14 @@ import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { userIdentities, users } from '@novio/db';
 import type { AppContext } from '../../context';
+import { safeEqual } from '../../lib/crypto';
 import { notFound } from '../../lib/errors';
 import { createWorkspace } from '../workspaces/service';
 import { defaultDevice, issueSession, setRefreshCookie } from './service';
 
 const PROVIDER = 'oidc';
 const STATE_TTL = 600;
+const STATE_COOKIE = 'novio_oidc';
 
 interface PendingLogin {
   codeVerifier: string;
@@ -55,6 +57,15 @@ export function oidcRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         const nonce = oidc.randomNonce();
         const pending: PendingLogin = { codeVerifier, nonce };
         await ctx.redis.set(`oidc:${state}`, JSON.stringify(pending), 'EX', STATE_TTL);
+        // Ties the sign-in to this browser: the return address alone, sent to someone else, must
+        // not sign that person in to the account of whoever started it.
+        reply.setCookie(STATE_COOKIE, state, {
+          httpOnly: true,
+          secure: ctx.config.secureCookies,
+          sameSite: 'lax',
+          path: '/api/auth/oidc',
+          maxAge: STATE_TTL,
+        });
         const url = oidc.buildAuthorizationUrl(config, {
           redirect_uri: redirectUri,
           scope: ctx.config.OIDC_SCOPES,
@@ -81,8 +92,10 @@ export function oidcRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         if (!ctx.config.OIDC_ENABLED) throw notFound('OIDC désactivé');
         const fail = (code: string) => reply.redirect(`/login?error=${code}`);
         const state = req.query.state;
+        const started = req.cookies[STATE_COOKIE];
+        reply.clearCookie(STATE_COOKIE, { path: '/api/auth/oidc' });
         const raw = state ? await ctx.redis.getdel(`oidc:${state}`) : null;
-        if (!state || !raw) return fail('oidc_state');
+        if (!state || !raw || !started || !safeEqual(started, state)) return fail('oidc_state');
         const pending = JSON.parse(raw) as PendingLogin;
 
         let claims: oidc.IDToken | undefined;
@@ -134,6 +147,8 @@ export function oidcRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           const count = await ctx.db.$count(users);
           if (!email) return fail('oidc_no_email');
           if (!ctx.config.OIDC_AUTO_REGISTER && count > 0) return fail('oidc_not_allowed');
+          if (ctx.config.OIDC_REQUIRE_VERIFIED_EMAIL && !emailVerified)
+            return fail('oidc_email_unverified');
           user = await ctx.db.transaction(async (tx) => {
             const [created] = await tx
               .insert(users)

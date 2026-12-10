@@ -59,7 +59,9 @@
       "oidc_email_exists": "Un compte existe déjà avec cette adresse. Connectez-vous avec votre mot de passe.",
       "oidc_not_allowed": "La création de compte via SSO est désactivée.",
       "oidc_no_email": "Le fournisseur SSO n'a pas transmis d'adresse e-mail.",
-      "account_disabled": "Ce compte est désactivé."
+      "oidc_email_unverified": "Le fournisseur SSO n'a pas confirmé votre adresse e-mail.",
+      "account_disabled": "Ce compte est désactivé.",
+      "unknown": "La connexion a échoué."
     },
     "passkeyLogin": "Se connecter avec une clé d'accès",
     "passkeyFailed": "Connexion par clé d'accès annulée ou refusée.",
@@ -186,11 +188,15 @@
     "enable": "Réactiver",
     "makeAdmin": "Rendre administrateur",
     "makeMember": "Retirer les droits admin",
+    "reset2fa": "Réinitialiser la 2FA",
+    "reset2faConfirm": "Désactiver la double authentification de {{name}} ? Cette personne se connectera avec son seul mot de passe et sera prévenue par e-mail.",
+    "reset2faDone": "Double authentification désactivée",
     "disabled": "désactivé",
     "apiDocs": "Documentation de l'API",
     "passkeys": "Clés d'accès (passkeys)",
     "passkeysHint": "Connectez-vous sans mot de passe avec Face ID, Touch ID, Windows Hello, votre téléphone ou une clé de sécurité.",
     "passkeyAdd": "Ajouter une clé d'accès",
+    "confirmPasswordHint": "Confirmez votre mot de passe pour ajouter un moyen de connexion.",
     "passkeyAdded": "Clé d'accès ajoutée",
     "passkeyNamePrompt": "Nom de cette clé (ex. « MacBook », « YubiKey ») :",
     "passkeyUnsupported": "Les clés d'accès nécessitent HTTPS (ou localhost) et un navigateur compatible.",
@@ -887,5 +893,10 @@
     "changesPending_other": "{{count}} autres modifications en attente",
     "lastSynced": "Dernière synchronisation à {{time}}",
     "neverSynced": "Pas encore synchronisé depuis l’ouverture de l’application"
+  },
+  "whiteboard": {
+    "title": "Tableau blanc",
+    "new": "Nouveau tableau blanc",
+    "readOnly": "Lecture seule"
   }
 }

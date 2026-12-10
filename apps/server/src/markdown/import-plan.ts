@@ -17,7 +17,9 @@ export interface PlannedPage {
   /** Markdown source (absent for folder pages). */
   markdownPath: string | null;
   /** Database (Notion CSV export, or a Novio export: CSV next to the page) and its rows. */
-  kind?: 'database' | 'db_row';
+  kind?: 'database' | 'db_row' | 'whiteboard';
+  /** Excalidraw scene of a whiteboard (`.excalidraw` file). */
+  whiteboardPath?: string;
   /** Rows and columns of a database. */
   csvPath?: string;
 }
@@ -26,11 +28,13 @@ export interface ImportPlan {
   pages: PlannedPage[];
   markdown: Map<string, Uint8Array>;
   csv: Map<string, Uint8Array>;
+  whiteboards: Map<string, Uint8Array>;
   assets: Map<string, Uint8Array>;
   skipped: { path: string; reason: string }[];
 }
 
 const MARKDOWN = /\.(md|markdown)$/i;
+const EXCALIDRAW = /\.excalidraw$/i;
 const NOTION_ID = /\s+[0-9a-f]{32}$/i;
 const IGNORED = /(^|\/)(__MACOSX|\.DS_Store|\.obsidian|\.trash|\.git|Thumbs\.db)(\/|$)/i;
 
@@ -99,9 +103,11 @@ export function planImport(entries: ArchiveEntry[]): ImportPlan {
   const markdown = new Map<string, Uint8Array>();
   const csv = new Map<string, Uint8Array>();
   const assets = new Map<string, Uint8Array>();
+  const whiteboards = new Map<string, Uint8Array>();
   for (const f of files) {
     if (MARKDOWN.test(f.path)) markdown.set(f.path, f.data);
     else if (/\.csv$/i.test(f.path)) csv.set(f.path, f.data);
+    else if (EXCALIDRAW.test(f.path)) whiteboards.set(f.path, f.data);
     else assets.set(f.path, f.data);
   }
   // Notion exports "Base abc.csv" (current view) and "Base abc_all.csv" (every row): keep the latter.
@@ -164,6 +170,17 @@ export function planImport(entries: ArchiveEntry[]): ImportPlan {
     }
     pages.set(path, planned);
   }
+  // Excalidraw drawings (Novio export, excalidraw.com): whiteboards.
+  for (const path of whiteboards.keys()) {
+    pages.set(path, {
+      key: path,
+      title: stripExtension(basename(path)),
+      parentKey: containerOf(dirname(path)),
+      markdownPath: null,
+      kind: 'whiteboard',
+      whiteboardPath: path,
+    });
+  }
   for (const dir of emptyDirs) containerOf(dir);
   // Pages inside a database folder are its rows.
   for (const page of pages.values()) {
@@ -178,7 +195,7 @@ export function planImport(entries: ArchiveEntry[]): ImportPlan {
       depth(a) - depth(b) ||
       a.title.localeCompare(b.title, 'fr', { numeric: true, sensitivity: 'base' }),
   );
-  return { pages: ordered, markdown, csv, assets, skipped };
+  return { pages: ordered, markdown, csv, whiteboards, assets, skipped };
 }
 
 /** Lookup helpers for links and attachments inside the imported files. */

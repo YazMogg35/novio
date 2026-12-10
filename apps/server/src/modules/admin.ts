@@ -1,12 +1,13 @@
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { sessions, users } from '@novio/db';
+import { recoveryCodes, sessions, users } from '@novio/db';
 import {
   adminUserSchema,
   errorResponse,
   idParams,
-  instanceSettingsSchema,
+  adminSettingsSchema,
+  type InstanceSettings,
   mailStatusSchema,
   testMailBody,
   updateAdminUserBody,
@@ -17,6 +18,7 @@ import { AppError, badRequest, notFound } from '../lib/errors';
 import { mailTemplates } from '../lib/mail-templates';
 import { noContent } from '../lib/schemas';
 import { markSessionsRevoked, requireAuth } from '../plugins/auth';
+import { sendSecurityAlert } from './notify';
 import { getInstanceSettings, updateInstanceSettings } from './settings';
 
 const toAdminUser = (u: typeof users.$inferSelect) => ({
@@ -33,6 +35,10 @@ export function adminRoutes(ctx: AppContext): FastifyPluginAsyncZod {
   return async (app) => {
     app.addHook('onRequest', app.requireAdmin);
     const tags = ['admin'];
+    const withServerOptions = (settings: InstanceSettings) => ({
+      ...settings,
+      apiDocs: ctx.config.SWAGGER_ENABLED,
+    });
 
     app.get(
       '/settings',
@@ -40,10 +46,10 @@ export function adminRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         schema: {
           tags,
           summary: "Paramètres de l'instance",
-          response: { 200: instanceSettingsSchema },
+          response: { 200: adminSettingsSchema },
         },
       },
-      () => getInstanceSettings(ctx),
+      async () => withServerOptions(await getInstanceSettings(ctx)),
     );
 
     app.patch(
@@ -52,10 +58,10 @@ export function adminRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         schema: {
           tags,
           body: updateInstanceSettingsBody,
-          response: { 200: instanceSettingsSchema },
+          response: { 200: adminSettingsSchema },
         },
       },
-      (req) => updateInstanceSettings(ctx, req.body),
+      async (req) => withServerOptions(await updateInstanceSettings(ctx, req.body)),
     );
 
     app.get(
@@ -108,6 +114,43 @@ export function adminRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       },
     );
 
+    app.post(
+      '/users/:id/reset-2fa',
+      {
+        schema: {
+          tags,
+          summary: 'Désactiver la 2FA d’un compte (téléphone perdu, codes de secours épuisés)',
+          description:
+            'Le compte se connecte ensuite avec son seul mot de passe, et est prévenu par e-mail. Pour son propre compte : Paramètres › Sécurité (avec un code).',
+          params: idParams,
+          response: { 200: adminUserSchema, 400: errorResponse, 404: errorResponse },
+        },
+      },
+      async (req) => {
+        const me = requireAuth(req).userId;
+        const [target] = await ctx.db.select().from(users).where(eq(users.id, req.params.id));
+        if (!target) throw notFound('Utilisateur introuvable');
+        // One's own second factor is only removed with a code: an administrator session left open
+        // (or stolen) must not be enough.
+        if (target.id === me)
+          throw badRequest('Désactivez votre propre 2FA depuis Paramètres › Sécurité');
+        if (!target.totpEnabledAt)
+          throw badRequest("La double authentification n'est pas activée", 'TOTP_NOT_ENABLED');
+        const updated = await ctx.db.transaction(async (tx) => {
+          await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, target.id));
+          const [row] = await tx
+            .update(users)
+            .set({ totpEnabledAt: null, totpSecretEnc: null })
+            .where(eq(users.id, target.id))
+            .returning();
+          return row!;
+        });
+        req.log.warn({ adminId: me, userId: target.id }, 'two-factor reset by an administrator');
+        await sendSecurityAlert(ctx, target, 'totp_disabled');
+        return toAdminUser(updated);
+      },
+    );
+
     app.patch(
       '/users/:id',
       {
@@ -136,15 +179,23 @@ export function adminRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           );
           if (others === 0) throw badRequest('Il doit rester au moins un administrateur actif');
         }
-        const [updated] = await ctx.db
-          .update(users)
-          .set({
-            instanceRole: req.body.instanceRole,
-            disabledAt:
-              req.body.disabled === undefined ? undefined : req.body.disabled ? new Date() : null,
-          })
-          .where(eq(users.id, target.id))
-          .returning();
+        // Nothing to change: the account as it is.
+        const [updated] =
+          req.body.instanceRole === undefined && req.body.disabled === undefined
+            ? [target]
+            : await ctx.db
+                .update(users)
+                .set({
+                  instanceRole: req.body.instanceRole,
+                  disabledAt:
+                    req.body.disabled === undefined
+                      ? undefined
+                      : req.body.disabled
+                        ? new Date()
+                        : null,
+                })
+                .where(eq(users.id, target.id))
+                .returning();
         if (req.body.disabled || demoting) {
           // Force re-authentication so the new role / disabled state applies immediately.
           const revoked = await ctx.db

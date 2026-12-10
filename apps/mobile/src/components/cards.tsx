@@ -19,7 +19,9 @@ export function RowIcon({
       ? 'folder-outline'
       : page.kind === 'database'
         ? 'grid-outline'
-        : 'document-text-outline';
+        : page.kind === 'whiteboard'
+          ? 'shapes-outline'
+          : 'document-text-outline';
   return <Ionicons name={name} size={size} color={c.text} />;
 }
 

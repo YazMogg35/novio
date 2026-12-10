@@ -8,11 +8,14 @@ import { Centered, ErrorText, Screen } from '@/components/ui';
 import { locale, t } from '@/lib/i18n';
 import { errorText, useAuthed } from '@/lib/session';
 import { usePalette } from '@/lib/theme';
+import { withPageId } from '@/lib/route-guard';
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function PageInfo() {
+export default withPageId(PageInfo);
+
+function PageInfo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, online } = useAuthed();
   const c = usePalette();

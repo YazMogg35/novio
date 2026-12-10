@@ -10,8 +10,13 @@ import { PageIcon } from '@/components/page-icon';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { pageWidthClass } from '@/lib/page-width';
+import { setWhiteboardAssetPath } from '@/lib/whiteboard-assets';
 
 const StaticViewer = lazy(() => import('@/components/editor/static-viewer'));
+const PublicWhiteboard = lazy(() => {
+  setWhiteboardAssetPath();
+  return import('@/components/whiteboard/public-whiteboard');
+});
 
 /** Published page (`/s/:token` and `/s/:token/:pageId`), readable without an account. */
 export function PublicPageView() {
@@ -83,7 +88,9 @@ export function PublicPageView() {
       <main
         className={cn(
           'mx-auto px-6 pb-32 md:px-24',
-          pageWidthClass(p.width ?? (p.fullWidth ? 'full' : 'normal')),
+          pageWidthClass(
+            p.kind === 'whiteboard' ? 'full' : (p.width ?? (p.fullWidth ? 'full' : 'normal')),
+          ),
           p.coverUrl ? (p.icon ? '-mt-10' : 'pt-8') : 'pt-16',
         )}
       >
@@ -104,6 +111,12 @@ export function PublicPageView() {
         )}
         {p.kind === 'folder' ? null : page.data.database ? (
           <PublicDatabase token={token} {...page.data.database} />
+        ) : p.kind === 'whiteboard' ? (
+          <div className="mt-4 h-[75vh] overflow-hidden rounded-lg border">
+            <Suspense fallback={null}>
+              <PublicWhiteboard pageId={p.id} ydoc={ydoc} resolveFileUrl={resolveFileUrl} />
+            </Suspense>
+          </div>
         ) : (
           <div className="mt-4">
             <Suspense fallback={null}>

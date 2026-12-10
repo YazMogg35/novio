@@ -8,9 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { setWhiteboardAssetPath } from '@/lib/whiteboard-assets';
 import { fileUrlResolver } from './editor/file-urls';
 
 const StaticViewer = lazy(() => import('./editor/static-viewer'));
+const WhiteboardViewer = lazy(() => {
+  setWhiteboardAssetPath();
+  return import('./whiteboard/public-whiteboard');
+});
 const resolveFileUrl = fileUrlResolver((id) => api.files.get(id));
 const noLinks = { pageInfo: () => undefined, hrefFor: () => null };
 
@@ -86,12 +91,23 @@ export function VersionHistoryDialog({
                     {detail.data.title || t('common.untitled')}
                   </h1>
                   <Suspense fallback={null}>
-                    <StaticViewer
-                      key={detail.data.id}
-                      ydoc={detail.data.ydoc}
-                      resolveFileUrl={resolveFileUrl}
-                      links={noLinks}
-                    />
+                    {page.kind === 'whiteboard' ? (
+                      <div className="h-[60vh] overflow-hidden rounded-lg border">
+                        <WhiteboardViewer
+                          key={detail.data.id}
+                          pageId={page.id}
+                          ydoc={detail.data.ydoc}
+                          resolveFileUrl={resolveFileUrl}
+                        />
+                      </div>
+                    ) : (
+                      <StaticViewer
+                        key={detail.data.id}
+                        ydoc={detail.data.ydoc}
+                        resolveFileUrl={resolveFileUrl}
+                        links={noLinks}
+                      />
+                    )}
                   </Suspense>
                 </>
               )}

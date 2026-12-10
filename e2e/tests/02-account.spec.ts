@@ -54,6 +54,9 @@ test.describe.serial('compte', () => {
     await page.goto('/settings/security');
     page.once('dialog', (d) => void d.accept('Ordinateur de test'));
     await page.getByRole('button', { name: 'Ajouter une clé d’accès'.replace('’', "'") }).click();
+    // The password is asked again before adding a way to sign in.
+    await page.locator('#passkey-password').fill(password);
+    await page.getByRole('button', { name: 'Continuer', exact: true }).click();
     await expect(page.getByText('Ordinateur de test')).toBeVisible();
 
     await page.request.post('/api/auth/logout');

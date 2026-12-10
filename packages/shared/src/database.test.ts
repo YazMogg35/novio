@@ -5,6 +5,7 @@ import {
   groupRows,
   inferProperty,
   monthGrid,
+  csvText,
   parseCsv,
   parseLooseDate,
   rowsByDay,
@@ -92,6 +93,11 @@ describe('sanitizeValues', () => {
       notes: null,
     });
   });
+  it('refuses link values that would run code when opened', () => {
+    const link = [{ id: 'site', name: 'Site', type: 'url' as const }];
+    expect(sanitizeValues(link, { site: 'https://example.com' }).errors).toEqual([]);
+    expect(sanitizeValues(link, { site: ' JavaScript:alert(1)' }).errors).toHaveLength(1);
+  });
   it('rejects unknown properties, wrong types, unknown options and computed properties', () => {
     const res = sanitizeValues(props, {
       nope: 1,
@@ -176,6 +182,19 @@ describe('CSV', () => {
     expect(parseCsv('a,b\r\n1,2\r\n\r\n')).toEqual([
       ['a', 'b'],
       ['1', '2'],
+    ]);
+  });
+  it('writes text that looks like a formula so that spreadsheets do not run it', () => {
+    const csv = toCsv([['=HYPERLINK("http://x","clic")', '-12,5', '+33 1 23 45', '@cmd', 'a=b']]);
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"",""clic"")"`);
+    // Numbers keep their sign; the apostrophe goes away again on import.
+    expect(csv).toContain(`,"-12,5",'+33 1 23 45,'@cmd,a=b`);
+    expect(parseCsv(csv)[0]!.map(csvText)).toEqual([
+      '=HYPERLINK("http://x","clic")',
+      '-12,5',
+      '+33 1 23 45',
+      '@cmd',
+      'a=b',
     ]);
   });
   it('infers property types from Notion exports', () => {

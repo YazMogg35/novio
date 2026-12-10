@@ -1,6 +1,7 @@
 import type { PageSummary } from '@novio/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  isPageId,
   listView,
   normalizeServerUrl,
   noteFromShare,
@@ -175,5 +176,15 @@ describe('withoutRemoved', () => {
 
   it('keeps everything when nothing was removed', () => {
     expect(withoutRemoved(pages, new Set())).toBe(pages);
+  });
+});
+
+describe('isPageId', () => {
+  it('accepts page ids only (a link into the app may carry anything)', () => {
+    expect(isPageId('01a25c75-6c87-770a-aff3-411b6faf6df9')).toBe(true);
+    expect(isPageId('../workspaces/01a25c75-6c87-770a-aff3-411b6faf6df9')).toBe(false);
+    expect(isPageId('01a25c75-6c87-770a-aff3-411b6faf6df9?fresh=1')).toBe(false);
+    expect(isPageId(undefined)).toBe(false);
+    expect(isPageId(['01a25c75-6c87-770a-aff3-411b6faf6df9'])).toBe(false);
   });
 });

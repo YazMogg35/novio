@@ -4,7 +4,8 @@ import { sessions, users } from '@novio/db';
 import type { AuthTokensResponse, DeviceInfo } from '@novio/shared';
 import type { AppContext } from '../../context';
 import { safeEqual, sha256 } from '../../lib/crypto';
-import { tooManyRequests } from '../../lib/errors';
+import { badRequest, tooManyRequests } from '../../lib/errors';
+import { verifyPassword } from '../../lib/password';
 import { formatRefreshToken, newRefreshSecret, parseRefreshToken } from '../../lib/tokens';
 import { markSessionsRevoked } from '../../plugins/auth';
 import { toUserDto, type UserRow } from '../users';
@@ -112,9 +113,19 @@ export async function activeSessionIds(ctx: AppContext, userId: string) {
 
 const failKey = (email: string) => `login-fail:${sha256(email.toLowerCase())}`;
 
-export async function assertNotLocked(ctx: AppContext, email: string) {
-  const count = Number((await ctx.redis.get(failKey(email))) ?? 0);
-  if (count >= ctx.config.LOGIN_MAX_FAILURES) {
+export const clearFailures = (ctx: AppContext, email: string) => ctx.redis.del(failKey(email));
+
+/**
+ * Counts an attempt BEFORE it is checked, and refuses it beyond the limit: guesses sent at the
+ * same time cannot all be evaluated (a counter read first and incremented after the check lets
+ * them through). `clearFailures` on success; `releaseAttempt` when the step succeeded but the
+ * login is not complete yet (password accepted, second factor pending).
+ */
+export async function reserveAttempt(ctx: AppContext, email: string) {
+  const key = failKey(email);
+  const count = await ctx.redis.incr(key);
+  if (count === 1) await ctx.redis.expire(key, ctx.config.LOGIN_LOCK_MINUTES * 60);
+  if (count > ctx.config.LOGIN_MAX_FAILURES) {
     throw tooManyRequests(
       `Trop de tentatives. Réessayez dans ${ctx.config.LOGIN_LOCK_MINUTES} minutes.`,
       'ACCOUNT_LOCKED',
@@ -122,13 +133,26 @@ export async function assertNotLocked(ctx: AppContext, email: string) {
   }
 }
 
-export async function recordFailure(ctx: AppContext, email: string) {
+export async function releaseAttempt(ctx: AppContext, email: string) {
   const key = failKey(email);
-  const count = await ctx.redis.incr(key);
-  if (count === 1) await ctx.redis.expire(key, ctx.config.LOGIN_LOCK_MINUTES * 60);
+  if ((await ctx.redis.decr(key)) <= 0) await ctx.redis.del(key);
 }
 
-export const clearFailures = (ctx: AppContext, email: string) => ctx.redis.del(failKey(email));
+/**
+ * Password asked again before adding a way to sign in (see confirmPasswordBody). Accounts without
+ * a password (single sign-on) have nothing to confirm with.
+ */
+export async function confirmPassword(ctx: AppContext, user: UserRow, password?: string) {
+  if (!user.passwordHash) return;
+  await reserveAttempt(ctx, user.email);
+  if (!(await verifyPassword(user.passwordHash, password ?? '')))
+    throw badRequest('Mot de passe incorrect', 'INVALID_PASSWORD');
+  await releaseAttempt(ctx, user.email);
+}
+
+/** Refresh tokens a session no longer accepts (older than the previous one), kept to detect theft. */
+const retiredKey = (sessionId: string) => `refresh-retired:${sessionId}`;
+const RETIRED_KEPT = 500;
 
 type SessionRow = typeof sessions.$inferSelect;
 
@@ -141,6 +165,8 @@ export async function refreshSession(
   ctx: AppContext,
   raw: string | undefined,
   req: FastifyRequest,
+  /** Kind of session expected: connectors (OAuth) and apps do not refresh each other's tokens. */
+  only?: 'mcp' | 'app',
 ): Promise<
   | { ok: true; user: UserRow; session: SessionRow; accessToken: string; refreshToken?: string }
   | { ok: false; code: string; message: string }
@@ -151,9 +177,17 @@ export async function refreshSession(
   if (!parsed) return fail();
 
   const [session] = await ctx.db.select().from(sessions).where(eq(sessions.id, parsed.sessionId));
-  if (!session || session.revokedAt || session.expiresAt < new Date()) return fail();
+  if (!session) return fail();
+  // Ended on purpose (logout elsewhere, revoked device, security): the device is told so, and
+  // erases what it kept for offline use. An expired session only asks to sign in again.
+  const revoked = () => fail('Session révoquée, reconnectez-vous', 'SESSION_REVOKED');
+  if (session.revokedAt) return revoked();
+  if (session.expiresAt < new Date()) return fail();
+  // Before anything is rotated: a token of another kind of session is refused untouched.
+  if (only && (session.deviceType === 'mcp') !== (only === 'mcp')) return fail();
   const [user] = await ctx.db.select().from(users).where(eq(users.id, session.userId));
-  if (!user || user.disabledAt) return fail();
+  if (!user) return fail();
+  if (user.disabledAt) return revoked();
 
   const hash = sha256(parsed.secret);
   const accessToken = await ctx.tokens.signAccess({
@@ -178,6 +212,17 @@ export async function refreshSession(
       .where(and(eq(sessions.id, session.id), eq(sessions.refreshHash, hash)))
       .returning({ id: sessions.id });
     if (rotated.length === 1) {
+      // The token before the previous one is no longer accepted: remembered, so that its reuse
+      // (theft: the thief or the owner is several rotations behind) revokes the session.
+      if (session.prevRefreshHash) {
+        const key = retiredKey(session.id);
+        await ctx.redis
+          .multi()
+          .zadd(key, Date.now(), session.prevRefreshHash)
+          .zremrangebyrank(key, 0, -RETIRED_KEPT - 1)
+          .expire(key, ctx.config.REFRESH_TOKEN_TTL_DAYS * 86_400)
+          .exec();
+      }
       return {
         ok: true,
         user,
@@ -191,12 +236,15 @@ export async function refreshSession(
     if (fresh) Object.assign(session, fresh);
   }
 
-  if (session.prevRefreshHash && safeEqual(hash, session.prevRefreshHash)) {
+  const previous = session.prevRefreshHash && safeEqual(hash, session.prevRefreshHash);
+  if (previous) {
     const rotatedAt = session.refreshRotatedAt?.getTime() ?? 0;
     if (Date.now() - rotatedAt <= REFRESH_GRACE_MS) {
       // Parallel request: the client already holds (or is receiving) the newer token.
       return { ok: true, user, session, accessToken };
     }
+  }
+  if (previous || (await ctx.redis.zscore(retiredKey(session.id), hash)) !== null) {
     // An old token was replayed: assume theft and kill the whole session.
     await ctx.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.id, session.id));
     await markSessionsRevoked(ctx, [session.id]);

@@ -209,6 +209,7 @@ export function jobRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       },
       async (req) => {
         const { userId } = requireAuth(req);
+        await getMemberRole(ctx.db, req.params.workspaceId, userId);
         const rows = await ctx.db
           .select()
           .from(jobs)

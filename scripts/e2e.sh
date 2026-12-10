@@ -47,8 +47,8 @@ else
 fi
 
 if [[ "${E2E_SKIP_BUILD:-}" != "1" ]]; then build; fi
-# Editor embedded in the mobile app (tested by 10-mobile-embed.spec.ts).
-if [[ "${E2E_SKIP_BUILD:-}" != "1" || ! -f apps/web/dist-embed/embed.html ]]; then
+# Editor and whiteboard embedded in the mobile app (10-mobile-embed / 22-whiteboard specs).
+if [[ "${E2E_SKIP_BUILD:-}" != "1" || ! -f apps/web/dist-embed/embed.html || ! -f apps/web/dist-embed-whiteboard/embed-whiteboard.html ]]; then
   pnpm --filter @novio/web build:embed >/dev/null
 fi
 compose up -d --wait --wait-timeout 180

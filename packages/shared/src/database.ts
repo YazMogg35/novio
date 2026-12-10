@@ -48,8 +48,12 @@ export function sanitizeValues(
     const optionIds = new Set((prop.options ?? []).map((o) => o.id));
     const fail = () => errors.push(`Valeur invalide pour « ${prop.name} »`);
     switch (prop.type) {
-      case 'text':
       case 'url':
+        // Shown as a link: never an address that runs code when it is opened.
+        if (typeof raw === 'string' && !/^\s*(javascript|data|vbscript):/i.test(raw)) out[id] = raw;
+        else fail();
+        break;
+      case 'text':
       case 'email':
       case 'person':
         if (typeof raw === 'string') out[id] = raw;
@@ -344,8 +348,23 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((f) => f.trim() !== ''));
 }
 
+/**
+ * A spreadsheet runs a cell starting with = + - @ as a formula: such text is written after an
+ * apostrophe (shown as text by spreadsheets, removed again by `csvText` on import). Numbers keep
+ * their sign.
+ */
+const FORMULA = /^[=+\-@\t\r]/;
+const NUMBER = /^[+-]?\d+([.,]\d+)?$/;
+const asText = (field: string) =>
+  FORMULA.test(field) && !NUMBER.test(field) ? `'${field}` : field;
+/** Text of a cell written by `toCsv` (without the apostrophe that neutralizes formulas). */
+export const csvText = (field: string) => field.replace(/^'(?=[=+\-@\t\r])/, '');
+
 export function toCsv(rows: readonly (readonly string[])[]): string {
-  const esc = (f: string) => (/[",\r\n]/.test(f) ? `"${f.replace(/"/g, '""')}"` : f);
+  const esc = (raw: string) => {
+    const f = asText(raw);
+    return /[",\r\n]/.test(f) ? `"${f.replace(/"/g, '""')}"` : f;
+  };
   return `\uFEFF${rows.map((r) => r.map(esc).join(',')).join('\r\n')}\r\n`;
 }
 

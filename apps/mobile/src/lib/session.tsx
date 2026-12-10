@@ -32,7 +32,7 @@ interface SessionState {
 
 const SessionContext = createContext<SessionState | null>(null);
 
-function createApi(serverUrl: string, onUnauthenticated: () => void) {
+function createApi(serverUrl: string, onUnauthenticated: () => void, onSessionRevoked: () => void) {
   return new ApiClient({
     baseUrl: serverUrl,
     device: {
@@ -41,6 +41,7 @@ function createApi(serverUrl: string, onUnauthenticated: () => void) {
     },
     refreshTokenStore: refreshTokenStore(serverUrl),
     onUnauthenticated,
+    onSessionRevoked,
   });
 }
 
@@ -62,16 +63,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const api = useMemo(
     () =>
       serverUrl
-        ? createApi(serverUrl, () => {
-            setUser(null);
-            setStatus('anonymous');
-          })
+        ? createApi(
+            serverUrl,
+            () => {
+              setUser(null);
+              setStatus('anonymous');
+            },
+            // Session revoked from elsewhere (lost phone): the offline copy goes with it.
+            () => cache?.clear(),
+          )
         : null,
-    [serverUrl],
+    [serverUrl, cache],
   );
 
   const signedIn = useCallback(
     (u: User) => {
+      // Another account on the same server: the previous person's offline copy is not theirs.
+      const previous = cache?.user.get();
+      if (previous && previous.id !== u.id) cache?.clear();
       cache?.user.set(u);
       setUser(u);
       setStatus('authenticated');

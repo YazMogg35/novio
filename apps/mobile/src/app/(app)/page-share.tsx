@@ -20,8 +20,11 @@ import { t } from '@/lib/i18n';
 import { pageWebUrl } from '@/lib/logic';
 import { errorText, useAuthed } from '@/lib/session';
 import { usePalette } from '@/lib/theme';
+import { withPageId } from '@/lib/route-guard';
 
-export default function PageShare() {
+export default withPageId(PageShare);
+
+function PageShare() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, serverUrl, online } = useAuthed();
   const c = usePalette();

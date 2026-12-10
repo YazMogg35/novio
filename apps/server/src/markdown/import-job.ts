@@ -6,6 +6,7 @@ import {
   csvCellToValue,
   inferProperty,
   PAGE_FRAGMENT,
+  csvText,
   parseCsv,
   positionAfter,
   shortId,
@@ -13,7 +14,8 @@ import {
   type DbValues,
   type DbView,
 } from '@novio/shared';
-import { extractContent } from '../collab/extract';
+import { extractContent, extractDocument } from '../collab/extract';
+import { whiteboardFromFile } from '../collab/whiteboard';
 import type { AppContext } from '../context';
 import { isImageMime, mimeFromName, readStored, storeBuffer } from '../lib/file-store';
 import { saveProjections } from '../modules/pages/projections';
@@ -56,7 +58,7 @@ export function databaseFromCsv(text: string): {
   views: DbView[];
   lines: { title: string; values: DbValues }[];
 } {
-  const [header = [], ...data] = parseCsv(text);
+  const [header = [], ...data] = parseCsv(text).map((row) => row.map(csvText));
   const headers = header.map((h, i) => h.trim() || `Colonne ${i + 1}`);
   const properties = headers.slice(1).map((name, i) =>
     inferProperty(
@@ -220,8 +222,8 @@ export async function runImport(
         icon,
         properties,
         kind:
-          planned.kind === 'database'
-            ? 'database'
+          planned.kind === 'database' || planned.kind === 'whiteboard'
+            ? planned.kind
             : dbValues
               ? 'db_row'
               : planned.markdownPath
@@ -290,6 +292,35 @@ export async function runImport(
   const converter = getConverter();
   for (const planned of plan.pages) {
     done++;
+    if (planned.whiteboardPath) {
+      const page = created.get(planned.key)!;
+      try {
+        const doc = await whiteboardFromFile(
+          decoder.decode(plan.whiteboards.get(planned.whiteboardPath)),
+          async (data, name) => {
+            const row = await storeBuffer(ctx, {
+              workspaceId,
+              pageId: page.id,
+              uploaderId: userId,
+              filename: name,
+              data,
+            });
+            report.filesUploaded++;
+            return row.id;
+          },
+        );
+        await saveProjections(
+          ctx.db,
+          { id: page.id, workspaceId },
+          extractDocument(doc),
+          Buffer.from(Y.encodeStateAsUpdate(doc)),
+        );
+        doc.destroy();
+      } catch (err) {
+        push(report.errors, planned.whiteboardPath, (err as Error).message || 'Dessin illisible');
+      }
+      continue;
+    }
     if (!planned.markdownPath) continue;
     const page = created.get(planned.key)!;
     const source = sources.get(planned.markdownPath)!;

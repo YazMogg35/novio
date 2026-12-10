@@ -5,7 +5,9 @@
 		# Client IP given by the reverse proxy in front of Novio (Traefik, NPM…): trusted from the
 		# private ranges and from TRUSTED_PROXIES (e.g. "198.51.100.0/24" for a proxy on a Docker
 		# network outside them). Strict: the right-most untrusted address, which a client cannot forge.
-		trusted_proxies static private_ranges {$TRUSTED_PROXIES}
+		# A client inside a trusted range can still announce any address: TRUSTED_PROXY_RANGES narrows
+		# the default (e.g. "127.0.0.1/32" to trust the addresses of TRUSTED_PROXIES only).
+		trusted_proxies static {$TRUSTED_PROXY_RANGES:private_ranges} {$TRUSTED_PROXIES}
 		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For X-Real-IP
 	}
@@ -39,7 +41,7 @@
 	handle {
 		root * /srv
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 			X-Content-Type-Options "nosniff"
 			X-Frame-Options "DENY"
 			Referrer-Policy "strict-origin-when-cross-origin"

@@ -6,12 +6,11 @@ import { pageContents, pageVersions, pages, users } from '@novio/db';
 import {
   errorResponse,
   idParams,
-  PAGE_FRAGMENT,
   versionDetailSchema,
   versionParams,
   versionSummarySchema,
 } from '@novio/shared';
-import { extractContent } from '../../collab/extract';
+import { extractDocument } from '../../collab/extract';
 import type { AppContext } from '../../context';
 import { AppError, notFound } from '../../lib/errors';
 import { flushPages, publishWorkspaceEvent, requestCollab } from '../../lib/events';
@@ -158,12 +157,7 @@ async function restoreDirectly(
         createdBy: userId,
       });
     }
-    await saveProjections(
-      tx,
-      page,
-      extractContent(doc.getXmlFragment(PAGE_FRAGMENT)),
-      version.ydoc,
-    );
+    await saveProjections(tx, page, extractDocument(doc), version.ydoc);
   });
   doc.destroy();
 }

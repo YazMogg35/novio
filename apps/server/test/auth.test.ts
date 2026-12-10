@@ -228,10 +228,20 @@ describe('login and sessions', () => {
 describe('TOTP two-factor authentication', () => {
   it('enables 2FA, requires the code at login and accepts single-use recovery codes', async () => {
     const user = await registerUser(env);
+    // The password is asked again: a session alone cannot add a way to sign in.
+    const unconfirmed = await env.app.inject({
+      method: 'POST',
+      url: '/api/me/totp/setup',
+      headers: bearer(user),
+      payload: { password: 'pas-le-bon' },
+    });
+    expect(unconfirmed.statusCode).toBe(400);
+    expect(unconfirmed.json().error.code).toBe('INVALID_PASSWORD');
     const setup = await env.app.inject({
       method: 'POST',
       url: '/api/me/totp/setup',
       headers: bearer(user),
+      payload: { password: TEST_PASSWORD },
     });
     const { secret, otpauthUrl } = setup.json<{ secret: string; otpauthUrl: string }>();
     expect(otpauthUrl).toContain('otpauth://totp/Novio');
@@ -329,6 +339,14 @@ describe('security headers and docs', () => {
     const spec = await env.app.inject({ method: 'GET', url: '/api/docs/json' });
     expect(spec.statusCode).toBe(200);
     expect(Object.keys(spec.json().paths)).toContain('/api/auth/login');
+    // The administration page only links to the documentation when the server serves it.
+    const admin = await registerUser(env);
+    const settings = await env.app.inject({
+      method: 'GET',
+      url: '/api/admin/settings',
+      headers: bearer(admin),
+    });
+    expect(settings.json()).toMatchObject({ registrationMode: 'invite', apiDocs: true });
   });
 
   it('only allows the public origin for CORS', async () => {

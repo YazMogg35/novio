@@ -54,8 +54,13 @@ import type { Page } from '@novio/shared';
 import { useWorkspaceContext } from './outlet-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { defaultWidth, PAGE_WIDTHS, pageWidthClass, pageWidthOf } from '@/lib/page-width';
+import { setWhiteboardAssetPath } from '@/lib/whiteboard-assets';
 
 const PageEditor = lazy(() => import('@/components/editor/page-editor'));
+const Whiteboard = lazy(() => {
+  setWhiteboardAssetPath();
+  return import('@/components/whiteboard/whiteboard');
+});
 const DatabaseView = lazy(() => import('@/components/database/database-view'));
 const RowProperties = lazy(() => import('@/components/database/row-properties'));
 const PageInfo = lazy(() => import('@/components/database/page-info'));
@@ -125,8 +130,9 @@ export function PageView({
   const editable = hasEdit && !p.locked;
   const isDatabase = p.kind === 'database';
   const isFolder = p.kind === 'folder';
-  // Folders and databases have no document of their own.
-  const hasDocument = !isDatabase && !isFolder;
+  const isWhiteboard = p.kind === 'whiteboard';
+  // Folders and databases have no document of their own; a whiteboard has no outline.
+  const hasDocument = !isDatabase && !isFolder && !isWhiteboard;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden print:overflow-visible">
@@ -208,7 +214,7 @@ export function PageView({
           className={cn(
             'hidden lg:inline-flex',
             showComments && 'bg-muted',
-            isDatabase && 'lg:hidden',
+            (isDatabase || isWhiteboard) && 'lg:hidden',
           )}
           onClick={() => setShowComments((v) => !v)}
           aria-pressed={showComments}
@@ -294,7 +300,7 @@ export function PageView({
                 <FileDown />
                 {t('exporter.page')}
               </DropdownMenuItem>
-              {hasDocument && (
+              {(hasDocument || isWhiteboard) && (
                 <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
                   <History />
                   {t('versions.action')}
@@ -325,7 +331,7 @@ export function PageView({
                   {t('sidebar.moveToTrash')}
                 </DropdownMenuItem>
               )}
-              {editable && (
+              {editable && !isWhiteboard && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
@@ -374,7 +380,28 @@ export function PageView({
         )}
       </header>
 
-      <div className="flex-1 overflow-y-auto print:overflow-visible">
+      {isWhiteboard && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="px-4 pb-2 md:px-6">
+            <PageHeader key={p.id} page={p} canEdit={editable} compact />
+          </div>
+          <div className="min-h-0 flex-1 border-t">
+            <Suspense fallback={null}>
+              <Whiteboard
+                key={p.id}
+                pageId={p.id}
+                workspaceId={workspace.id}
+                readOnly={!editable || serverReadOnly}
+                onReadOnlyScope={setServerReadOnly}
+                onPresence={setPresence}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
+      <div
+        className={cn('flex-1 overflow-y-auto print:overflow-visible', isWhiteboard && 'hidden')}
+      >
         <PageCover page={p} canEdit={editable} />
         <div
           className={cn(
@@ -383,7 +410,7 @@ export function PageView({
             p.coverFileId ? (p.icon ? '-mt-10' : 'pt-8') : 'pt-16',
           )}
         >
-          <PageHeader key={p.id} page={p} canEdit={editable} />
+          {!isWhiteboard && <PageHeader key={p.id} page={p} canEdit={editable} />}
           <PageProperties properties={p.properties} />
           {p.kind !== 'db_row' && (
             <Suspense fallback={null}>
@@ -429,7 +456,7 @@ export function PageView({
                 editable={editable}
               />
             </Suspense>
-          ) : (
+          ) : isWhiteboard ? null : (
             <div className="mt-2">
               <Suspense fallback={null}>
                 <PageEditor
@@ -478,7 +505,16 @@ const unsavedTitle = {
   },
 };
 
-function PageHeader({ page: p, canEdit }: { page: Page; canEdit: boolean }) {
+function PageHeader({
+  page: p,
+  canEdit,
+  compact = false,
+}: {
+  page: Page;
+  canEdit: boolean;
+  /** One line above a whiteboard: small icon and title, no cover. */
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const { update } = usePageMutations(p.workspaceId);
   const [title, setTitle] = useState(() => unsavedTitle.read(p.id) ?? p.title);
@@ -571,13 +607,16 @@ function PageHeader({ page: p, canEdit }: { page: Page; canEdit: boolean }) {
   );
 
   return (
-    <div className="group/title relative">
+    <div className={cn('group/title relative', compact && 'flex items-center gap-2')}>
       {p.icon &&
         (canEdit ? (
           <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
             <PopoverTrigger asChild>
               <button
-                className="relative mb-2 rounded-md p-1 text-[72px] leading-none hover:bg-muted"
+                className={cn(
+                  'relative rounded-md p-1 leading-none hover:bg-muted',
+                  compact ? 'text-2xl' : 'mb-2 text-[72px]',
+                )}
                 aria-label={t('page.changeIcon')}
               >
                 {p.icon}
@@ -586,9 +625,11 @@ function PageHeader({ page: p, canEdit }: { page: Page; canEdit: boolean }) {
             {picker}
           </Popover>
         ) : (
-          <div className="mb-2 text-[72px] leading-none">{p.icon}</div>
+          <div className={cn('leading-none', compact ? 'text-2xl' : 'mb-2 text-[72px]')}>
+            {p.icon}
+          </div>
         ))}
-      {canEdit && (
+      {canEdit && !compact && (
         <div className="mb-1 flex h-7 gap-1 text-sm text-muted-foreground opacity-0 transition-opacity focus-within:opacity-100 group-hover/title:opacity-100">
           {!p.icon && (
             <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
@@ -626,7 +667,10 @@ function PageHeader({ page: p, canEdit }: { page: Page; canEdit: boolean }) {
         }}
         placeholder={t('page.titlePlaceholder')}
         aria-label={t('page.titlePlaceholder')}
-        className="w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/40"
+        className={cn(
+          'w-full resize-none overflow-hidden bg-transparent font-bold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/40',
+          compact ? 'text-xl' : 'text-[40px]',
+        )}
       />
     </div>
   );

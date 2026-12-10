@@ -14,7 +14,11 @@ export type PageEvent =
   /** Replaces the content of a page (Yjs update of a document holding the new fragment). */
   | { type: 'replace'; pageIds: [string]; update: string; userId: string; replyKey: string }
   /** Appends blocks at the end of a page (same encoding as "replace"). */
-  | { type: 'append'; pageIds: [string]; update: string; userId: string; replyKey: string };
+  | { type: 'append'; pageIds: [string]; update: string; userId: string; replyKey: string }
+  /** Sessions ended (logout, revocation, disabled account): their connections are closed. */
+  | { type: 'sessions-revoked'; sessionIds: string[] }
+  /** Rights of these people changed (workspace role, removal): they must re-authenticate. */
+  | { type: 'users-changed'; userIds: string[] };
 
 /** Returns the number of collaboration servers that received the event. */
 export async function publishPageEvent(redis: Redis, event: PageEvent): Promise<number> {

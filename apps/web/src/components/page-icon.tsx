@@ -1,4 +1,4 @@
-import { FileText, Folder, FolderOpen, Table2 } from 'lucide-react';
+import { FileText, Folder, FolderOpen, Shapes, Table2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function PageIcon({
@@ -25,7 +25,15 @@ export function PageIcon({
       </span>
     );
   const Fallback =
-    kind === 'database' ? Table2 : kind === 'folder' ? (open ? FolderOpen : Folder) : FileText;
+    kind === 'database'
+      ? Table2
+      : kind === 'folder'
+        ? open
+          ? FolderOpen
+          : Folder
+        : kind === 'whiteboard'
+          ? Shapes
+          : FileText;
   return (
     <Fallback
       className={cn('size-[18px] shrink-0 text-muted-foreground', className)}

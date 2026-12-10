@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import * as Y from 'yjs';
-import { pageContents, pages, publicLinks } from '@novio/db';
+import { pageContents, pages, publicLinks, users } from '@novio/db';
 import {
   errorResponse,
   idParams,
@@ -13,7 +13,9 @@ import {
   publicPageSchema,
   publicParams,
   type DbProperty,
+  type PageWidth,
   type PublicPage,
+  type UserPreferences,
 } from '@novio/shared';
 import type { AppContext } from '../context';
 import { randomToken } from '../lib/crypto';
@@ -21,6 +23,7 @@ import { forbidden, notFound } from '../lib/errors';
 import { flushPages } from '../lib/events';
 import { noContent } from '../lib/schemas';
 import { requireAuth } from '../plugins/auth';
+import { copyWhiteboard } from '../collab/whiteboard';
 import { signFileUrl } from './files';
 import { ancestors, canEdit, loadPage, subtreeIds } from './pages/service';
 import { loadSchema, toRowDto } from './databases';
@@ -133,7 +136,26 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       const ids = row.link.includeSubpages
         ? await subtreeIds(ctx.db, row.root.id, sql`p.deleted_at IS NULL`)
         : [row.root.id];
-      return { root: row.root, ids: new Set(ids) };
+      return { root: row.root, link: row.link, ids: new Set(ids) };
+    };
+
+    /**
+     * Width shown to visitors: the page's own width, otherwise the default width of the person who
+     * published it (anonymous visitors have no setting of their own), as they see it themselves.
+     */
+    const publishedWidth = async (
+      page: { width: PageWidth | null; fullWidth: boolean },
+      publisherId: string | null,
+    ): Promise<PageWidth | null> => {
+      if (page.width) return page.width;
+      if (page.fullWidth) return 'full';
+      if (!publisherId) return null;
+      const [publisher] = await ctx.db
+        .select({ preferences: users.preferences })
+        .from(users)
+        .where(eq(users.id, publisherId));
+      const editor = (publisher?.preferences as UserPreferences | null)?.editor;
+      return editor?.width ?? (editor?.fullWidth ? 'full' : null);
     };
 
     app.get(
@@ -150,7 +172,7 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         },
       },
       async (req) => {
-        const { root, ids } = await resolve(req.params.token);
+        const { root, link, ids } = await resolve(req.params.token);
         const targetId = req.query.pageId ?? root.id;
         if (!ids.has(targetId)) throw notFound('Page introuvable');
         await flushPages(ctx.redis, [targetId]);
@@ -160,7 +182,7 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .from(pageContents)
           .where(eq(pageContents.pageId, targetId));
 
-        // Copy only the document fragment: no comment threads, no editing history.
+        // Copy only the document (fragment, or whiteboard): no comment threads, no editing history.
         let ydoc: string | null = null;
         if (content?.ydoc) {
           const source = new Y.Doc();
@@ -173,6 +195,7 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
               .toArray()
               .map((n) => (n as Y.XmlElement).clone()),
           );
+          copyWhiteboard(source, clean);
           ydoc = Buffer.from(Y.encodeStateAsUpdate(clean)).toString('base64');
           source.destroy();
           clean.destroy();
@@ -247,7 +270,7 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             coverUrl: target!.coverFileId ? signFileUrl(ctx, target!.coverFileId).url : null,
             coverOffset: target!.coverOffset,
             fullWidth: target!.fullWidth,
-            width: target!.width ?? null,
+            width: await publishedWidth(target!, link.createdBy),
             updatedAt: target!.updatedAt.toISOString(),
           },
           ydoc,
@@ -273,20 +296,19 @@ export function publicRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       async (req) => {
         const { ids } = await resolve(req.params.token);
         const list = [...ids];
+        // Shown by a published page, and stored in the same workspace: a page citing the id of a
+        // file of another workspace never gives access to it.
         const used = await ctx.db.execute<{ ok: boolean }>(sql`
           SELECT EXISTS (
-            SELECT 1 FROM page_contents c
-             WHERE c.page_id IN (${sql.join(
-               list.map((id) => sql`${id}`),
-               sql`, `,
-             )})
-               AND ${req.params.fileId}::uuid = ANY(c.file_ids)
-            UNION ALL
             SELECT 1 FROM pages p
+              JOIN files f ON f.id = ${req.params.fileId}
+                          AND f.workspace_id = p.workspace_id AND f.deleted_at IS NULL
+              LEFT JOIN page_contents c ON c.page_id = p.id
              WHERE p.id IN (${sql.join(
                list.map((id) => sql`${id}`),
                sql`, `,
-             )}) AND p.cover_file_id = ${req.params.fileId}
+             )})
+               AND (p.cover_file_id = f.id OR f.id = ANY(c.file_ids))
           ) AS ok`);
         if (!used.rows[0]?.ok) throw notFound('Fichier introuvable');
         return { url: signFileUrl(ctx, req.params.fileId).url };

@@ -95,6 +95,13 @@ export const totpSetupResponse = z.object({
 });
 export type TotpSetupResponse = z.infer<typeof totpSetupResponse>;
 
+/**
+ * Adding a way to sign in (two-factor setup, passkey) asks for the password again when the account
+ * has one: a stolen session alone must not be enough to keep the account.
+ */
+export const confirmPasswordBody = z
+  .object({ password: z.string().max(200).optional() })
+  .optional();
 export const totpCodeBody = z.object({ code: z.string().trim().min(6).max(32) });
 export const totpEnableResponse = z.object({ recoveryCodes: z.array(z.string()) });
 export const recoveryCodesStatus = z.object({ remaining: z.number().int() });

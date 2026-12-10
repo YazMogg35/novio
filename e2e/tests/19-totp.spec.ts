@@ -61,6 +61,8 @@ test('double authentification : codes de secours, nouveaux codes, connexion', as
   await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
 
   await openSecurity(page);
+  // The password is asked again before adding a way to sign in.
+  await page.locator('#totp-setup-password').fill(alice.password);
   await page.getByRole('button', { name: 'Activer', exact: true }).click();
   const secret = (await page.locator('code').first().textContent())!.trim();
   await page.getByLabel('Code à 6 chiffres').fill(totp(secret));

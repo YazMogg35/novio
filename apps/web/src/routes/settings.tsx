@@ -357,13 +357,19 @@ function PasskeysCard() {
   const passkeys = useQuery({ queryKey: ['passkeys'], queryFn: () => api.me.passkeys() });
   const refresh = () => qc.invalidateQueries({ queryKey: ['passkeys'] });
   const supported = passkeysAvailable();
+  const { user } = useAuth();
+  // The password is asked again before adding a way to sign in.
+  const [confirming, setConfirming] = useState(false);
+  const [password, setPassword] = useState('');
 
   const add = async () => {
     const name = window.prompt(t('settings.passkeyNamePrompt'), deviceName());
     if (name === null) return;
     try {
-      await registerPasskey(name.trim() || deviceName());
+      await registerPasskey(name.trim() || deviceName(), user?.hasPassword ? password : undefined);
       toast.success(t('settings.passkeyAdded'));
+      setConfirming(false);
+      setPassword('');
       void refresh();
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) toast.error(errorMessage(err));
@@ -415,12 +421,40 @@ function PasskeysCard() {
           </li>
         ))}
       </ul>
-      {supported ? (
-        <Button variant="secondary" className="mt-2" onClick={() => void add()}>
+      {!supported ? null : confirming ? (
+        <form
+          className="mt-2 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+        >
+          <Field id="passkey-password" label={t('common.password')}>
+            <Input
+              id="passkey-password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <p className="text-xs text-muted-foreground">{t('settings.confirmPasswordHint')}</p>
+          <Button type="submit" disabled={!password}>
+            {t('common.continue')}
+          </Button>
+        </form>
+      ) : (
+        <Button
+          variant="secondary"
+          className="mt-2"
+          onClick={() => (user?.hasPassword ? setConfirming(true) : void add())}
+        >
           <KeyRound />
           {t('settings.passkeyAdd')}
         </Button>
-      ) : (
+      )}
+      {supported ? null : (
         <p className="mt-2 text-sm text-muted-foreground">{t('settings.passkeyUnsupported')}</p>
       )}
     </Card>
@@ -439,7 +473,8 @@ function TotpCard({ enabled, onChange }: { enabled: boolean; onChange: () => voi
   const start = async () => {
     setError(null);
     try {
-      const res = await api.me.totpSetup();
+      const res = await api.me.totpSetup(user?.hasPassword ? password : undefined);
+      setPassword('');
       setSetup({
         secret: res.secret,
         qr: await QRCode.toDataURL(res.otpauthUrl, { margin: 1, width: 180 }),
@@ -485,9 +520,28 @@ function TotpCard({ enabled, onChange }: { enabled: boolean; onChange: () => voi
       {recovery && <RecoveryCodesList codes={recovery} />}
       {enabled && !recovery && <RecoveryCodesManager onCodes={setRecovery} />}
       {!enabled && !setup && (
-        <Button variant="secondary" onClick={() => void start()}>
-          {t('settings.totpEnable')}
-        </Button>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          {user?.hasPassword && (
+            <Field id="totp-setup-password" label={t('common.password')}>
+              <Input
+                id="totp-setup-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+          )}
+          <Button type="submit" variant="secondary" disabled={user?.hasPassword && !password}>
+            {t('settings.totpEnable')}
+          </Button>
+        </form>
       )}
       {setup && (
         <div className="mb-4 flex flex-col gap-4 sm:flex-row">
@@ -805,6 +859,14 @@ function AdminSection() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-users'] }),
     onError: (err) => toast.error(errorMessage(err)),
   });
+  const resetTwoFactor = useMutation({
+    mutationFn: (id: string) => api.admin.resetUserTwoFactor(id),
+    onSuccess: () => {
+      toast.success(t('settings.reset2faDone'));
+      void qc.invalidateQueries({ queryKey: ['admin-users'] });
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
 
   return (
     <>
@@ -823,14 +885,17 @@ function AdminSection() {
             </Button>
           ))}
         </div>
-        <a
-          href="/api/docs"
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline"
-        >
-          {t('settings.apiDocs')} ↗
-        </a>
+        {/* Served only when the server was started with SWAGGER_ENABLED=true. */}
+        {settings.data?.apiDocs && (
+          <a
+            href="/api/docs"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 inline-block text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {t('settings.apiDocs')} ↗
+          </a>
+        )}
       </Card>
       <MailCard />
       <Card title={t('settings.users')}>
@@ -846,11 +911,24 @@ function AdminSection() {
                   {u.disabled && (
                     <span className="ml-2 text-xs text-destructive">{t('settings.disabled')}</span>
                   )}
+                  {u.totpEnabled && <span className="ml-2 text-xs text-muted-foreground">2FA</span>}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">{u.email}</p>
               </div>
               {u.id !== user?.id && (
                 <>
+                  {u.totpEnabled && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        if (window.confirm(t('settings.reset2faConfirm', { name: u.name })))
+                          resetTwoFactor.mutate(u.id);
+                      }}
+                    >
+                      {t('settings.reset2fa')}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"

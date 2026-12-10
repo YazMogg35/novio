@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { sql } from 'drizzle-orm';
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
@@ -45,6 +45,13 @@ import { authPlugin } from './plugins/auth';
 
 export const APP_VERSION = process.env.NOVIO_VERSION ?? '0.1.0';
 
+/** PostgreSQL: invalid byte sequence / text representation / date, untranslatable character. */
+const INVALID_INPUT_CODES = new Set(['22021', '22P02', '22007', '22008', '22P05']);
+
+/** Tokens carried by the address (invitations, public links) are not written to the logs. */
+const withoutTokens = (url: string) =>
+  url.replace(/\/(api\/(?:invites|public)|invite|s)\/[^/?#]+/g, '/$1/[masqué]');
+
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}) {
   const { config } = ctx;
   const app = Fastify({
@@ -58,6 +65,15 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
               'req.headers.cookie',
               'res.headers["set-cookie"]',
             ],
+            serializers: {
+              req: (req: FastifyRequest) => ({
+                method: req.method,
+                url: withoutTokens(req.url),
+                host: req.host,
+                remoteAddress: req.ip,
+                remotePort: req.socket?.remotePort,
+              }),
+            },
             ...(config.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : {}),
           },
     trustProxy: trustProxyValue(config.TRUST_PROXY),
@@ -82,6 +98,15 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
       return reply
         .code(err.statusCode)
         .send({ error: { code: err.code, message: err.message, details: err.details } });
+    }
+    // Input that passed validation but that the database cannot store (NUL character, impossible
+    // date, malformed identifier): an error of the request, not of the server.
+    const dbCode = (err as { cause?: { code?: unknown } }).cause?.code;
+    if (typeof dbCode === 'string' && INVALID_INPUT_CODES.has(dbCode)) {
+      req.log.warn({ err }, 'input refused by the database');
+      return reply
+        .code(400)
+        .send({ error: { code: 'VALIDATION_ERROR', message: 'Données invalides' } });
     }
     const status = err.statusCode ?? 500;
     if (status >= 500) req.log.error({ err }, 'unhandled error');

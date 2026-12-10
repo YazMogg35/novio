@@ -1,4 +1,5 @@
 import { ApiClient, ApiError } from '@novio/shared';
+import { clearOfflineData } from './pwa';
 import { deviceName } from './utils';
 
 let onUnauthenticated: (() => void) | null = null;
@@ -10,6 +11,8 @@ export const api = new ApiClient({
   baseUrl: '',
   device: { name: deviceName(), type: 'web' },
   onUnauthenticated: () => onUnauthenticated?.(),
+  // Session revoked from elsewhere (lost device): nothing stays readable offline in this browser.
+  onSessionRevoked: () => void clearOfflineData(),
 });
 
 /** Human-readable message for any thrown error. */

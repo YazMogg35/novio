@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { files, pages, users, workspaceInvites, workspaceMembers, workspaces } from '@novio/db';
@@ -17,17 +17,25 @@ import {
   workspaceSchema,
   storageUsageSchema,
   type StorageUsage,
+  type WorkspaceRole,
 } from '@novio/shared';
 import type { AppContext } from '../../context';
 import { randomToken, sha256 } from '../../lib/crypto';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
-import { publishUserEvent, publishWorkspaceEvent } from '../../lib/events';
+import { publishPageEvent, publishUserEvent, publishWorkspaceEvent } from '../../lib/events';
 import { STORAGE_DELETE_JOB } from '../../lib/jobs';
 import { mailTemplates } from '../../lib/mail-templates';
 import { noContent } from '../../lib/schemas';
 import { grantInvitePage } from '../pages/permissions';
 import { requireAuth } from '../../plugins/auth';
-import { createWorkspace, getMemberRole, requireRole, toWorkspaceDto } from './service';
+import {
+  ROLE_RANK,
+  assertMayInvite,
+  createWorkspace,
+  getMemberRole,
+  requireRole,
+  toWorkspaceDto,
+} from './service';
 
 const INVITE_TTL_DAYS = 7;
 
@@ -40,6 +48,8 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
     const memberChanged = async (workspaceId: string, userId: string) => {
       await publishUserEvent(ctx.redis, [userId], { type: 'workspaces-changed' });
       await publishWorkspaceEvent(ctx.redis, workspaceId, { type: 'pages-changed', pageIds: [] });
+      // Documents open in real time: access is evaluated again.
+      await publishPageEvent(ctx.redis, { type: 'users-changed', userIds: [userId] });
     };
 
     app.get(
@@ -118,14 +128,18 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           'admin',
         );
         const { archived, ...changes } = req.body;
-        const [ws] = await ctx.db
-          .update(workspaces)
-          .set({
-            ...changes,
-            ...(archived !== undefined ? { archivedAt: archived ? new Date() : null } : {}),
-          })
-          .where(eq(workspaces.id, req.params.workspaceId))
-          .returning();
+        const values = {
+          ...changes,
+          ...(archived !== undefined ? { archivedAt: archived ? new Date() : null } : {}),
+        };
+        // Nothing to change: the workspace as it is.
+        const [ws] = Object.values(values).some((v) => v !== undefined)
+          ? await ctx.db
+              .update(workspaces)
+              .set(values)
+              .where(eq(workspaces.id, req.params.workspaceId))
+              .returning()
+          : await ctx.db.select().from(workspaces).where(eq(workspaces.id, req.params.workspaceId));
         await publishWorkspaceEvent(ctx.redis, req.params.workspaceId, {
           type: 'workspace-changed',
         });
@@ -144,7 +158,8 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         },
       },
       async (req) => {
-        await requireRole(ctx.db, req.params.workspaceId, requireAuth(req).userId, 'member');
+        const { userId } = requireAuth(req);
+        await requireRole(ctx.db, req.params.workspaceId, userId, 'member');
         const kindOf = sql<string>`CASE
           WHEN ${files.mime} LIKE 'image/%' THEN 'image'
           WHEN ${files.mime} LIKE 'video/%' THEN 'video'
@@ -172,7 +187,13 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           })
           .from(files)
           .leftJoin(pages, eq(pages.id, files.pageId))
-          .where(where)
+          // Names only for files of pages the member can open (totals cover the whole workspace).
+          .where(
+            and(
+              where,
+              sql`(${files.pageId} IS NULL OR page_access(${files.pageId}, ${userId}) IS NOT NULL)`,
+            ),
+          )
           .orderBy(desc(files.size))
           .limit(10);
         return {
@@ -238,7 +259,8 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       '/:workspaceId/members',
       { schema: { tags, params: workspaceParams, response: { 200: z.array(memberSchema) } } },
       async (req) => {
-        await getMemberRole(ctx.db, req.params.workspaceId, requireAuth(req).userId);
+        const me = requireAuth(req).userId;
+        const role = await getMemberRole(ctx.db, req.params.workspaceId, me);
         const rows = await ctx.db
           .select({ m: workspaceMembers, u: users })
           .from(workspaceMembers)
@@ -247,7 +269,8 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .orderBy(asc(workspaceMembers.joinedAt));
         return rows.map(({ m, u }) => ({
           userId: u.id,
-          email: u.email,
+          // Guests see who is who (mentions, people in a database), not the addresses of the team.
+          email: role === 'guest' && u.id !== me ? '' : u.email,
           name: u.name,
           role: m.role,
           joinedAt: m.joinedAt.toISOString(),
@@ -365,8 +388,10 @@ export function workspaceRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         },
       },
       async (req, reply) => {
-        const me = requireAuth(req).userId;
+        const auth = requireAuth(req);
+        const me = auth.userId;
         await requireRole(ctx.db, req.params.workspaceId, me, 'admin');
+        await assertMayInvite(ctx, auth, req.body.email);
         const token = randomToken(24);
         const [invite] = await ctx.db
           .insert(workspaceInvites)
@@ -501,6 +526,21 @@ export function inviteRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             .insert(workspaceMembers)
             .values({ workspaceId: w.id, userId, role: i.role })
             .onConflictDoNothing();
+          // Already there with a lower role (a guest invited as a member): the invitation raises it.
+          const lower = (Object.keys(ROLE_RANK) as WorkspaceRole[]).filter(
+            (role) => ROLE_RANK[role] < ROLE_RANK[i.role],
+          );
+          if (lower.length > 0)
+            await tx
+              .update(workspaceMembers)
+              .set({ role: i.role })
+              .where(
+                and(
+                  eq(workspaceMembers.workspaceId, w.id),
+                  eq(workspaceMembers.userId, userId),
+                  inArray(workspaceMembers.role, lower),
+                ),
+              );
           await tx
             .update(workspaceInvites)
             .set({ acceptedAt: new Date(), acceptedBy: userId })

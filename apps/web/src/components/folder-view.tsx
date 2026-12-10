@@ -1,5 +1,5 @@
 import { sortChildren, type Page } from '@novio/shared';
-import { ArrowDownAZ, FilePlus2, FolderPlus, ListOrdered, Table2 } from 'lucide-react';
+import { ArrowDownAZ, FilePlus2, FolderPlus, ListOrdered, Shapes, Table2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -23,7 +23,7 @@ export function FolderView({ page, editable }: { page: Page; editable: boolean }
   const alphabetical = page.childrenOrder === 'title';
   const formatDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
 
-  const add = (kind: 'page' | 'folder' | 'database') =>
+  const add = (kind: 'page' | 'folder' | 'database' | 'whiteboard') =>
     create.mutate(
       { parentId: page.id, kind },
       { onSuccess: (created) => void navigate(`/w/${page.workspaceId}/p/${created.id}`) },
@@ -41,6 +41,9 @@ export function FolderView({ page, editable }: { page: Page; editable: boolean }
           </Button>
           <Button size="sm" variant="secondary" onClick={() => add('database')}>
             <Table2 /> {t('database.newShort')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => add('whiteboard')}>
+            <Shapes /> {t('whiteboard.title')}
           </Button>
           <Button
             size="sm"

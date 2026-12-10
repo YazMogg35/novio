@@ -179,5 +179,10 @@ export function withoutRemoved<T extends Pick<PageSummary, 'id' | 'parentId'>>(
 }
 
 /** Address of a page in the web app (opens it for the people who have access). */
+/** Page ids are UUIDs (route parameters may come from a link opened in the app). */
+export const isPageId = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 export const pageWebUrl = (serverUrl: string, page: { id: string; workspaceId: string }) =>
   `${serverUrl.replace(/\/+$/, '')}/w/${page.workspaceId}/p/${page.id}`;

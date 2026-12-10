@@ -13,4 +13,5 @@ backups
 apps/server/data
 .DS_Store
 apps/web/dist-embed/
+apps/web/dist-embed-whiteboard/
 apps/mobile/assets/editor/

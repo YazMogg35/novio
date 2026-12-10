@@ -1,8 +1,16 @@
-import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import * as Y from 'yjs';
-import { files, jobs, pageContents, pageVersions, pages } from '@novio/db';
-import { PAGE_FRAGMENT } from '@novio/shared';
-import { extractContent } from '../collab/extract';
+import {
+  files,
+  jobs,
+  oauthClients,
+  pageContents,
+  pageVersions,
+  pages,
+  sessions,
+  workspaceInvites,
+} from '@novio/db';
+import { extractDocument } from '../collab/extract';
 import type { AppContext } from '../context';
 import { saveProjections } from './pages/projections';
 import { subtreeIds } from './pages/service';
@@ -31,7 +39,7 @@ export async function reindexPages(ctx: AppContext): Promise<number> {
         await saveProjections(
           ctx.db,
           { id: row.pageId, workspaceId: row.workspaceId },
-          extractContent(doc.getXmlFragment(PAGE_FRAGMENT)),
+          extractDocument(doc),
         );
       } catch (err) {
         console.error(`[novio] reindex failed for page ${row.pageId}`, err);
@@ -161,6 +169,41 @@ export async function purgeJobs(ctx: AppContext, now = new Date()): Promise<numb
   return old.length;
 }
 
+const DAY_MS = 86_400_000;
+/** How long finished sessions and invitations stay in the database (device history, audits). */
+const ACCESS_KEPT_DAYS = 30;
+
+/**
+ * Rows that no longer give access to anything: sessions revoked or expired for a while,
+ * invitations used or expired, and applications (OAuth clients) registered by an assistant that
+ * never connected — registration is open to anyone, the table would otherwise only grow.
+ */
+export async function purgeStaleAccess(ctx: AppContext, now = new Date()) {
+  const cutoff = new Date(now.getTime() - ACCESS_KEPT_DAYS * DAY_MS);
+  const oldSessions = await ctx.db
+    .delete(sessions)
+    .where(or(lt(sessions.revokedAt, cutoff), lt(sessions.expiresAt, cutoff)))
+    .returning({ id: sessions.id });
+  const oldInvites = await ctx.db
+    .delete(workspaceInvites)
+    .where(or(lt(workspaceInvites.acceptedAt, cutoff), lt(workspaceInvites.expiresAt, cutoff)))
+    .returning({ id: workspaceInvites.id });
+  const unusedClients = await ctx.db
+    .delete(oauthClients)
+    .where(
+      and(
+        isNull(oauthClients.lastUsedAt),
+        lt(oauthClients.createdAt, new Date(now.getTime() - DAY_MS)),
+      ),
+    )
+    .returning({ id: oauthClients.id });
+  return {
+    sessions: oldSessions.length,
+    invites: oldInvites.length,
+    oauthClients: unusedClients.length,
+  };
+}
+
 export async function runMaintenance(ctx: AppContext) {
   const reindexed = await reindexPages(ctx);
   const trash = await purgeTrash(ctx);
@@ -168,5 +211,6 @@ export async function runMaintenance(ctx: AppContext) {
   const versions = await purgeVersions(ctx);
   const orphans = await purgeOrphanFiles(ctx);
   const oldJobs = await purgeJobs(ctx);
-  return { reindexed, trash, versions, orphans, jobs: oldJobs };
+  const access = await purgeStaleAccess(ctx);
+  return { reindexed, trash, versions, orphans, jobs: oldJobs, access };
 }

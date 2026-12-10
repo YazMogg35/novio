@@ -263,14 +263,24 @@ export default function Home() {
           </View>
         }
         ListFooterComponent={
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void createNote()}
-            style={styles.newDoc}
-          >
-            <Ionicons name="add" size={22} color={c.muted} />
-            <Text style={{ color: c.muted, fontSize: 17 }}>{t.newDoc}</Text>
-          </Pressable>
+          <View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void createNote()}
+              style={styles.newDoc}
+            >
+              <Ionicons name="add" size={22} color={c.muted} />
+              <Text style={{ color: c.muted, fontSize: 17 }}>{t.newDoc}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void createNote(undefined, 'whiteboard')}
+              style={styles.newDoc}
+            >
+              <Ionicons name="shapes-outline" size={22} color={c.muted} />
+              <Text style={{ color: c.muted, fontSize: 17 }}>{t.newWhiteboard}</Text>
+            </Pressable>
+          </View>
         }
       />
     </SafeAreaView>

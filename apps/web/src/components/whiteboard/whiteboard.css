@@ -1,0 +1,12 @@
+/* Excalidraw fills the space given by the page (its UI is positioned inside this box). */
+.novio-whiteboard {
+  position: relative;
+  min-height: 0;
+}
+.novio-whiteboard .excalidraw {
+  --ui-font: inherit;
+}
+/* Web embeds are not available (never stored nor shown, see isEmbeddedContent). */
+.novio-whiteboard [data-testid='toolbar-embeddable'] {
+  display: none;
+}

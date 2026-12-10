@@ -141,6 +141,20 @@
       "when": 1796804568417,
       "tag": "0019_page_width",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796825647247,
+      "tag": "0020_whiteboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796899291012,
+      "tag": "0021_oauth_client_last_used",
+      "breakpoints": true
     }
   ]
 }

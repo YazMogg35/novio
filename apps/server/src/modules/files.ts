@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PassThrough, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { files, pages } from '@novio/db';
@@ -12,7 +12,7 @@ import { hmac, safeEqual } from '../lib/crypto';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors';
 import { requireAuth } from '../plugins/auth';
 import { canEdit, pageAccess } from './pages/service';
-import { getMemberRole } from './workspaces/service';
+import { getMemberRole, type DbOrTx } from './workspaces/service';
 
 const URL_TTL_SECONDS = 3600;
 /** Types rendered inline by browsers; everything else is served as an attachment. */
@@ -41,6 +41,37 @@ function toFileDto(ctx: AppContext, f: typeof files.$inferSelect): FileInfo {
     url: signFileUrl(ctx, f.id).url,
   };
 }
+
+/**
+ * Whether a user may read a file: through the page it was uploaded to, or through a page of the
+ * same workspace that shows it (cover, block copied from another page, duplicate) and that the
+ * user can open. Being a member of the workspace is not enough (private pages, guests).
+ */
+export async function canReadFile(
+  db: DbOrTx,
+  file: Pick<typeof files.$inferSelect, 'id' | 'workspaceId' | 'pageId' | 'uploaderId'>,
+  userId: string,
+): Promise<boolean> {
+  if (file.pageId && (await pageAccess(db, file.pageId, userId))) return true;
+  const res = await db.execute<{ ok: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM pages p
+        LEFT JOIN page_contents c ON c.page_id = p.id
+       WHERE p.workspace_id = ${file.workspaceId}
+         AND (p.cover_file_id = ${file.id} OR ${file.id}::uuid = ANY(c.file_ids))
+         AND page_access(p.id, ${userId}) IS NOT NULL
+    ) AS ok`);
+  if (res.rows[0]?.ok) return true;
+  // Not attached to a page (yet): only the person who uploaded it.
+  return !file.pageId && file.uploaderId === userId;
+}
+
+/**
+ * Types a page could load as code from its own site (script, style sheet, HTML): always served as
+ * plain bytes, so that an uploaded file never counts as a script of the application.
+ */
+const ACTIVE_TYPES = /(java|ecma)script|^text\/css\b|html|^application\/(x-)?(sh|wasm)\b/i;
+const servedType = (mime: string) => (ACTIVE_TYPES.test(mime) ? 'application/octet-stream' : mime);
 
 const sanitizeFilename = (name: string) =>
   // eslint-disable-next-line no-control-regex -- stripping control characters is the point
@@ -164,9 +195,7 @@ export function fileRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .from(files)
           .where(and(eq(files.id, req.params.id), isNull(files.deletedAt)));
         if (!file) throw notFound('Fichier introuvable');
-        await getMemberRole(ctx.db, file.workspaceId, userId).catch(() => {
-          throw notFound('Fichier introuvable');
-        });
+        if (!(await canReadFile(ctx.db, file, userId))) throw notFound('Fichier introuvable');
         return toFileDto(ctx, file);
       },
     );
@@ -194,7 +223,7 @@ export function fileRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         const stream = await ctx.storage.get(file.storageKey);
         const disposition = INLINE_TYPES.test(file.mime) ? 'inline' : 'attachment';
         return reply
-          .header('content-type', file.mime)
+          .header('content-type', servedType(file.mime))
           .header('content-length', file.size)
           .header(
             'content-disposition',

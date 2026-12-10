@@ -26,7 +26,9 @@ import { DatabaseRows, PropertyValues, RowValues } from '@/components/database';
 import { useWorkspaceData } from '@/lib/workspace-data';
 import { FolderContents } from '@/components/folder';
 import { Button, Centered, OfflineBanner, Screen } from '@/components/ui';
+import { forgetFreshNote, isFreshNote } from '@/lib/create-note';
 import { discardNote, useTrashPage } from '@/lib/page-actions';
+import { withPageId } from '@/lib/route-guard';
 import { loadEditorHtml } from '@/lib/editor-html';
 import { locale, t } from '@/lib/i18n';
 import { pageWebUrl } from '@/lib/logic';
@@ -48,18 +50,17 @@ const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref
 const backgroundScript = (color: string, scheme: 'light' | 'dark') =>
   `(function(){var s=document.createElement('style');s.textContent='html,body{background:'+${JSON.stringify(color)}+' !important}html{color-scheme:${scheme}}';document.documentElement.appendChild(s);})();true;`;
 
-export default function PageScreen() {
-  const {
-    id,
-    title: initialTitle,
-    fresh,
-  } = useLocalSearchParams<{ id: string; title?: string; fresh?: string }>();
+export default withPageId(PageScreen);
+
+function PageScreen() {
+  const { id, title: initialTitle } = useLocalSearchParams<{ id: string; title?: string }>();
   const { api, cache, user, online, serverUrl } = useAuthed();
   // A note just created with the "new" button stays empty until the editor says otherwise.
-  const empty = useRef(fresh === '1');
+  const fresh = useRef(isFreshNote(id)).current;
+  const empty = useRef(fresh);
   const c = usePalette();
   const web = useRef<WebViewHandle>(null);
-  const [html, setHtml] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{ file: string; html: string } | null>(null);
   const [meta, setMeta] = useState<CachedPage | null>(() => cache.page.get(id));
   const [title, setTitle] = useState(initialTitle ?? meta?.title ?? '');
   const [status, setStatus] = useState<EmbedConnectionStatus>('connecting');
@@ -83,6 +84,7 @@ export default function PageScreen() {
   // Leaving a new note without title or content deletes it.
   useEffect(
     () => () => {
+      forgetFreshNote(id);
       if (!empty.current) return;
       cache.docState.remove(id);
       void discardNote(api, id);
@@ -90,9 +92,16 @@ export default function PageScreen() {
     [api, cache, id],
   );
 
+  // Text editor, or the whiteboard file for a whiteboard page.
+  const embedFile = meta?.kind === 'whiteboard' ? 'whiteboard' : 'editor';
   useEffect(() => {
-    loadEditorHtml().then(setHtml, () => setError(true));
-  }, [attempt]);
+    loadEditorHtml(embedFile).then(
+      (html) => setLoaded({ file: embedFile, html }),
+      () => setError(true),
+    );
+  }, [attempt, embedFile]);
+  // Never the text editor for a whiteboard (or the reverse) while the right file loads.
+  const html = loaded?.file === embedFile ? loaded.html : null;
 
   // Page details (title, access): from the server when online, else from the cache. Reloaded when
   // the screen comes back into view (after the share or info sheet).
@@ -159,6 +168,7 @@ export default function PageScreen() {
           user,
           state: cache.docState.get(id),
           online,
+          kind: meta.kind === 'whiteboard' ? 'whiteboard' : 'page',
         };
         send(init);
         break;
@@ -173,7 +183,7 @@ export default function PageScreen() {
         if (message.pageId === id) cache.docState.set(id, message.state);
         break;
       case 'empty':
-        if (fresh === '1' && message.pageId === id) empty.current = message.empty;
+        if (fresh && message.pageId === id) empty.current = message.empty;
         break;
       case 'status':
         setStatus(message.status);
@@ -398,8 +408,10 @@ export default function PageScreen() {
             req.url.startsWith('data:') ||
             req.url.startsWith('blob:');
           if (internal) return true;
-          // Links clicked in the page open in the browser.
-          void Linking.openURL(req.url);
+          // Links clicked in the page open in the browser: web, mail and phone links only (never
+          // a link into an app, this one included), and not for a frame inside the page.
+          if (req.isTopFrame !== false && /^(https?|mailto|tel):/i.test(req.url))
+            void Linking.openURL(req.url);
           return false;
         }}
       />

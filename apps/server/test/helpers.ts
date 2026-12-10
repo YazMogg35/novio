@@ -21,6 +21,7 @@ export function testConfig(overrides: Record<string, string> = {}) {
     JWT_SECRET: 'test-secret-test-secret-test-secret-123',
     MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
     FILES_DIR: mkdtempSync(join(tmpdir(), 'novio-files-')),
+    SWAGGER_ENABLED: 'true',
     RATE_LIMIT_AUTH_PER_MINUTE: '1000',
     RATE_LIMIT_GLOBAL_PER_MINUTE: '100000',
     ...overrides,

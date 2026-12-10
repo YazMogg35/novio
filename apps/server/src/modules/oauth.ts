@@ -233,18 +233,18 @@ export function oauthRoutes(ctx: AppContext): FastifyPluginAsyncZod {
             .where(eq(oauthClients.id, pending.clientId));
           if (!user || user.disabledAt || !client)
             return oauthError(reply, 'invalid_grant', 'Compte ou application indisponible');
+          // In use: kept by the clean-up of registrations that never led to a connection.
+          await ctx.db
+            .update(oauthClients)
+            .set({ lastUsedAt: new Date() })
+            .where(eq(oauthClients.id, client.id));
           const session = await issueSession(ctx, user, { name: client.name, type: 'mcp' }, req);
           return tokens(session.accessToken, session.refreshToken);
         }
 
         if (str('grant_type') === 'refresh_token') {
-          const result = await refreshSession(ctx, str('refresh_token'), req);
-          if (!result.ok || result.session.deviceType !== 'mcp')
-            return oauthError(
-              reply,
-              'invalid_grant',
-              result.ok ? 'Jeton invalide' : result.message,
-            );
+          const result = await refreshSession(ctx, str('refresh_token'), req, 'mcp');
+          if (!result.ok) return oauthError(reply, 'invalid_grant', result.message);
           return tokens(result.accessToken, result.refreshToken);
         }
         return oauthError(reply, 'unsupported_grant_type', 'Type de demande non pris en charge');

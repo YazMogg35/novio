@@ -19,7 +19,8 @@ import { mailLang, mailTemplates } from '../../lib/mail-templates';
 import { noContent } from '../../lib/schemas';
 import { requireAuth } from '../../plugins/auth';
 import { notifyUsers } from '../notify-users';
-import { ancestors, canEdit, loadPage } from './service';
+import { assertMayInvite } from '../workspaces/service';
+import { ancestors, canEdit, loadPage, subtreeIds } from './service';
 
 const INVITE_TTL_DAYS = 7;
 
@@ -28,6 +29,12 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
   return async (app) => {
     app.addHook('onRequest', app.authenticate);
     const tags = ['sharing'];
+    /** Sub-pages inherit a share: documents open in real time under the page re-authenticate. */
+    const accessChanged = async (pageId: string) =>
+      publishPageEvent(ctx.redis, {
+        type: 'access-changed',
+        pageIds: await subtreeIds(ctx.db, pageId),
+      });
 
     /** Only members (not guests) with edit access manage sharing. */
     const loadForSharing = async (pageId: string, userId: string) => {
@@ -85,7 +92,8 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         },
       },
       async (req) => {
-        const me = requireAuth(req).userId;
+        const auth = requireAuth(req);
+        const me = auth.userId;
         const { page } = await loadForSharing(req.params.id, me);
         const { email, role } = req.body;
         const [target] = await ctx.db.select().from(users).where(eq(users.email, email));
@@ -106,7 +114,7 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
                 set: { role, grantedBy: me },
               });
           });
-          await publishPageEvent(ctx.redis, { type: 'access-changed', pageIds: [page.id] });
+          await accessChanged(page.id);
           await publishWorkspaceEvent(ctx.redis, page.workspaceId, {
             type: 'pages-changed',
             pageIds: [page.id],
@@ -123,6 +131,7 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         }
 
         // No account yet: a guest invitation that grants the page once accepted.
+        await assertMayInvite(ctx, auth, email);
         const token = randomToken(24);
         await ctx.db.insert(workspaceInvites).values({
           workspaceId: page.workspaceId,
@@ -176,7 +185,7 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .returning();
         if (updated.length === 0)
           throw notFound('Partage introuvable (peut-être hérité d’une page parente)');
-        await publishPageEvent(ctx.redis, { type: 'access-changed', pageIds: [page.id] });
+        await accessChanged(page.id);
         await publishWorkspaceEvent(ctx.redis, page.workspaceId, {
           type: 'pages-changed',
           pageIds: [page.id],
@@ -205,7 +214,7 @@ export function pagePermissionRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .returning();
         if (deleted.length === 0)
           throw notFound('Partage introuvable (peut-être hérité d’une page parente)');
-        await publishPageEvent(ctx.redis, { type: 'access-changed', pageIds: [page.id] });
+        await accessChanged(page.id);
         await publishWorkspaceEvent(ctx.redis, page.workspaceId, {
           type: 'pages-changed',
           pageIds: [page.id],

@@ -18,6 +18,7 @@ import type { AppContext } from '../context';
 import { flushPages } from '../lib/events';
 import { readStored } from '../lib/file-store';
 import { subtreeIds, visibleTo } from '../modules/pages/service';
+import { whiteboardFile } from '../collab/whiteboard';
 import { getConverter } from './schema';
 
 export interface ExportParams {
@@ -41,6 +42,9 @@ type Inline = Json & { type: string };
 const FILES_DIR = 'fichiers';
 
 /** File-system friendly name (keeps accents and spaces). */
+/** `Board.md` → `Board.excalidraw`. */
+const whiteboardPath = (path: string) => path.replace(/\.md$/, '.excalidraw');
+
 export function safeName(title: string): string {
   const name = title
     .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ') // eslint-disable-line no-control-regex
@@ -174,6 +178,19 @@ export async function runExport(
     return valueToText(prop, value);
   };
 
+  /** Bytes of an uploaded file of the workspace (images of whiteboards), null when missing. */
+  const readFileById = async (id: string) => {
+    const [f] = await ctx.db
+      .select()
+      .from(files)
+      .where(and(eq(files.id, id), eq(files.workspaceId, workspaceId)));
+    if (!f) return null;
+    try {
+      return await readStored(ctx, f.storageKey);
+    } catch {
+      return null;
+    }
+  };
   const total = rows.length + referenced.length;
   let done = 0;
   for (const page of rows) {
@@ -187,6 +204,18 @@ export async function runExport(
     }
     const relative = (target: string) =>
       encodePath(posix.relative(posix.dirname(path), target) || target);
+    if (page.kind === 'whiteboard') {
+      // Excalidraw file (opens in excalidraw.com, Obsidian…), images embedded.
+      const doc = new Y.Doc();
+      const ydoc = contents.get(page.id)?.ydoc;
+      if (ydoc) Y.applyUpdate(doc, new Uint8Array(ydoc));
+      zip[whiteboardPath(path)] = new TextEncoder().encode(
+        await whiteboardFile(doc, (id) => readFileById(id), ctx.config.PUBLIC_URL),
+      );
+      doc.destroy();
+      if (++done % 10 === 0) await onProgress(done, total);
+      continue;
+    }
     let markdown = '';
     const ydoc = contents.get(page.id)?.ydoc;
     if (ydoc) {
@@ -195,8 +224,12 @@ export async function runExport(
       const blocks = converter.yDocToBlocks(doc, PAGE_FRAGMENT) as unknown as Block[];
       doc.destroy();
       const exported = exportBlocks(blocks, {
-        pageLink: (id) =>
-          pathOf.has(id) && byId.get(id)?.kind !== 'folder' ? relative(pathOf.get(id)!) : null,
+        pageLink: (id) => {
+          const target = byId.get(id);
+          if (!pathOf.has(id) || target?.kind === 'folder') return null;
+          const file = pathOf.get(id)!;
+          return relative(target?.kind === 'whiteboard' ? whiteboardPath(file) : file);
+        },
         fileLink: (id) => {
           const target = fileNames.get(id);
           if (!target) return null;

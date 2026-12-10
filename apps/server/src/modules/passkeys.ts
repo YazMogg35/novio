@@ -19,6 +19,7 @@ import {
   passkeyRegisterBody,
   passkeySchema,
   renamePasskeyBody,
+  confirmPasswordBody,
   webauthnJson,
 } from '@novio/shared';
 import type { AppContext } from '../context';
@@ -26,7 +27,7 @@ import { randomToken } from '../lib/crypto';
 import { badRequest, forbidden, notFound, unauthorized } from '../lib/errors';
 import { noContent } from '../lib/schemas';
 import { requireAuth } from '../plugins/auth';
-import { authResponse, defaultDevice, issueSession } from './auth/service';
+import { authResponse, confirmPassword, defaultDevice, issueSession } from './auth/service';
 import { sendSecurityAlert } from './notify';
 
 const CHALLENGE_TTL = 300;
@@ -66,12 +67,15 @@ export function passkeyManagementRoutes(ctx: AppContext): FastifyPluginAsyncZod 
         schema: {
           tags,
           summary: "Options d'enregistrement WebAuthn",
+          body: confirmPasswordBody,
           response: { 200: webauthnJson },
         },
       },
       async (req) => {
         const { userId } = requireAuth(req);
         const [user] = await ctx.db.select().from(users).where(eq(users.id, userId));
+        if (!user) throw unauthorized();
+        await confirmPassword(ctx, user, req.body?.password);
         const existing = await ctx.db
           .select()
           .from(userPasskeys)
@@ -87,7 +91,10 @@ export function passkeyManagementRoutes(ctx: AppContext): FastifyPluginAsyncZod 
             id: p.credentialId,
             transports: p.transports,
           })),
-          authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+          // A passkey replaces the password and the second factor: the key must check who holds it
+          // (PIN, fingerprint, face). Phones and computers always do; a bare security key asks for
+          // its PIN, or to choose one.
+          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         });
         await ctx.redis.set(`webauthn:reg:${userId}`, options.challenge, 'EX', CHALLENGE_TTL);
         return options as unknown as Record<string, unknown>;
@@ -115,7 +122,7 @@ export function passkeyManagementRoutes(ctx: AppContext): FastifyPluginAsyncZod 
             expectedChallenge: challenge,
             expectedOrigin: origins,
             expectedRPID: rpId,
-            requireUserVerification: false,
+            requireUserVerification: true,
           });
         } catch (err) {
           req.log.info({ err }, 'passkey registration rejected');
@@ -222,7 +229,7 @@ export function passkeyLoginRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       async () => {
         const options = await generateAuthenticationOptions({
           rpID: rpId,
-          userVerification: 'preferred',
+          userVerification: 'required',
         });
         const challengeId = randomToken(18);
         await ctx.redis.set(`webauthn:auth:${challengeId}`, options.challenge, 'EX', CHALLENGE_TTL);
@@ -268,7 +275,7 @@ export function passkeyLoginRoutes(ctx: AppContext): FastifyPluginAsyncZod {
               counter: found.passkey.counter,
               transports: found.passkey.transports as never,
             },
-            requireUserVerification: false,
+            requireUserVerification: true,
           });
         } catch (err) {
           req.log.info({ err }, 'passkey authentication rejected');

@@ -26,14 +26,14 @@ import { oidcRoutes } from './oidc';
 import { passwordResetRoutes } from './password-reset';
 import { verifySecondFactor } from './second-factor';
 import {
-  assertNotLocked,
   authResponse,
   clearFailures,
   clearRefreshCookie,
   defaultDevice,
   findUserByEmail,
   issueSession,
-  recordFailure,
+  releaseAttempt,
+  reserveAttempt,
   REFRESH_COOKIE,
   refreshSession,
 } from './service';
@@ -169,15 +169,14 @@ export function authRoutes(ctx: AppContext): FastifyPluginAsyncZod {
       async (req, reply) => {
         const { email, password } = req.body;
         const device = req.body.device ?? defaultDevice;
-        await assertNotLocked(ctx, email);
+        await reserveAttempt(ctx, email);
         const user = await findUserByEmail(ctx, email);
         const ok = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
-        if (!user || !user.passwordHash || !ok) {
-          await recordFailure(ctx, email);
+        if (!user || !user.passwordHash || !ok)
           throw unauthorized('E-mail ou mot de passe incorrect', 'INVALID_CREDENTIALS');
-        }
         if (user.disabledAt) throw forbidden('Ce compte est désactivé', 'ACCOUNT_DISABLED');
         if (user.totpEnabledAt) {
+          await releaseAttempt(ctx, email);
           return {
             mfaRequired: true as const,
             mfaToken: await ctx.tokens.signMfa(user.id, device),
@@ -208,11 +207,9 @@ export function authRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         }
         const [user] = await ctx.db.select().from(users).where(eq(users.id, pending.userId));
         if (!user || user.disabledAt) throw unauthorized();
-        await assertNotLocked(ctx, user.email);
-        if (!(await verifySecondFactor(ctx, user, req.body.code))) {
-          await recordFailure(ctx, user.email);
+        await reserveAttempt(ctx, user.email);
+        if (!(await verifySecondFactor(ctx, user, req.body.code)))
           throw unauthorized('Code invalide', 'INVALID_TOTP');
-        }
         await clearFailures(ctx, user.email);
         return authResponse(
           ctx,

@@ -23,7 +23,12 @@ export function LoginPage() {
   const [pending, setPending] = useState(false);
   const oidcError = params.get('error');
   const [error, setError] = useState<string | null>(
-    oidcError ? t(`auth.errors.${oidcError}`, { defaultValue: oidcError }) : null,
+    // Known codes only: the text of the address is never shown as a message.
+    oidcError
+      ? t(`auth.errors.${/^[a-z_]{1,40}$/.test(oidcError) ? oidcError : 'unknown'}`, {
+          defaultValue: t('auth.errors.unknown'),
+        })
+      : null,
   );
   const config = useQuery({ queryKey: ['auth-config'], queryFn: () => api.auth.config() });
 

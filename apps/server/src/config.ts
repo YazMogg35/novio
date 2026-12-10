@@ -22,11 +22,21 @@ const configSchema = z
     TRUST_PROXY: z.string().default('loopback,linklocal,uniquelocal'),
     CORS_ORIGINS: z.string().default(''),
 
-    DATABASE_URL: z.string().min(1),
+    DATABASE_URL: z
+      .string()
+      .min(1)
+      .refine((url) => !/:change-me@/i.test(url), 'Mot de passe PostgreSQL d’exemple : changez-le'),
     REDIS_URL: z.string().min(1),
     MIGRATE_ON_START: bool.default(true),
 
-    JWT_SECRET: z.string().min(32, 'JWT_SECRET doit contenir au moins 32 caractères'),
+    // A placeholder left as is would be a signing key known to everyone.
+    JWT_SECRET: z
+      .string()
+      .min(32, 'JWT_SECRET doit contenir au moins 32 caractères')
+      .refine(
+        (secret) => !/^change[-_ ]?me/i.test(secret),
+        'JWT_SECRET est une valeur d’exemple : générez-en une (openssl rand -base64 48)',
+      ),
     MASTER_KEY: z.string().min(1),
     ACCESS_TOKEN_TTL: z.coerce.number().int().min(60).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
@@ -58,6 +68,8 @@ const configSchema = z
     OIDC_SCOPES: z.string().default('openid email profile'),
     OIDC_AUTO_REGISTER: bool.default(true),
     OIDC_ALLOW_EMAIL_LINKING: bool.default(false),
+    /** Create accounts only when the provider states that the e-mail address was verified. */
+    OIDC_REQUIRE_VERIFIED_EMAIL: bool.default(false),
 
     WEBAUTHN_RP_NAME: z.string().default('Novio'),
     /** Defaults to the PUBLIC_URL host name. Must be a domain (IP addresses are not allowed by WebAuthn). */
@@ -80,6 +92,8 @@ const configSchema = z
     ORPHAN_FILE_GRACE_HOURS: z.coerce.number().int().min(1).default(24),
     /** Minimum delay between two automatic snapshots of a page (version history). */
     VERSION_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(10),
+    /** How often open collaboration connections are checked again (session, access to the page). */
+    COLLAB_RECHECK_SECONDS: z.coerce.number().int().min(1).default(30),
     /** Snapshots older than this are deleted by the daily maintenance (0 = keep forever). */
     VERSION_RETENTION_DAYS: z.coerce.number().int().min(0).default(90),
     /** Daily maintenance (trash purge, file clean-up), cron syntax, timezone TZ. */
@@ -88,7 +102,8 @@ const configSchema = z
     /** Master switch: false disables every AI feature, whatever the administration settings. */
     AI_ENABLED: bool.default(true),
 
-    SWAGGER_ENABLED: bool.default(true),
+    /** Interactive API documentation on /api/docs: off unless asked for. */
+    SWAGGER_ENABLED: bool.default(false),
   })
   .superRefine((c, ctx) => {
     if (c.STORAGE_DRIVER === 's3' && !c.S3_BUCKET) {

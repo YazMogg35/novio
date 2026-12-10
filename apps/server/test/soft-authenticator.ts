@@ -33,9 +33,12 @@ export class SoftAuthenticator {
     );
   }
 
+  /** False: a security key without PIN, which only proves that someone touched it. */
+  userVerified = true;
+
   private authData(attested: boolean) {
     this.counter += 1;
-    const flags = 0x01 | 0x04 | (attested ? 0x40 : 0); // UP | UV | AT
+    const flags = 0x01 | (this.userVerified ? 0x04 : 0) | (attested ? 0x40 : 0); // UP | UV | AT
     const counter = Buffer.alloc(4);
     counter.writeUInt32BE(this.counter);
     const parts: Buffer[] = [sha256(this.rpId), Buffer.from([flags]), counter];

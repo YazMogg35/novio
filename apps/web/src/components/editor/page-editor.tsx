@@ -23,53 +23,34 @@ import {
   useCreateBlockNote,
   type DefaultReactSuggestionItem,
 } from '@blocknote/react';
-import { HocuspocusProvider } from '@hocuspocus/provider';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  normalizeLineEndings,
-  PAGE_FRAGMENT,
-  pageDocumentName,
-  type Member,
-  type PageSummary,
-} from '@novio/shared';
+import { normalizeLineEndings, PAGE_FRAGMENT, type Member, type PageSummary } from '@novio/shared';
 import { FilePlus2, Link2, MessageSquareQuote, Sparkles, Table2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { IndexeddbPersistence } from 'y-indexeddb';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { usePageMutations, usePages } from '@/lib/queries';
 import { useTheme } from '@/lib/theme';
 import { useAiStatus } from '@/lib/ai';
 import { assistant, type OutlineHeading } from '@/lib/assistant';
-import { collabUrl, SYNCED_MARKER } from '@/lib/offline-docs';
-import { setDocSyncState, type DocSyncState } from '@/lib/sync-status';
-import { LOCAL_DOC_PREFIX, useOnline } from '@/lib/pwa';
+import {
+  colorFor,
+  useCollabSession,
+  type ConnectionStatus,
+  type LocalDocPersistence,
+  type PresenceUser,
+} from '@/lib/collab-session';
+import { useOnline } from '@/lib/pwa';
 import { AiPanel, type AiTarget } from './ai-panel';
 import { hasDocumentContent } from './document-content';
 import { fileUrlResolver, rememberFileUrl } from './file-urls';
 import { PageLinkContext, schema, type NovioEditor } from './schema';
 import { typographyExtension } from './typography';
 import { toast } from 'sonner';
-
-const CURSOR_COLORS = [
-  '#e03e3e',
-  '#d9730d',
-  '#0f7b6c',
-  '#0b6e99',
-  '#6940a5',
-  '#ad1a72',
-  '#64473a',
-  '#2f8f46',
-];
-const colorFor = (id: string) =>
-  CURSOR_COLORS[
-    [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % CURSOR_COLORS.length
-  ]!;
-
-export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
 interface Props {
   pageId: string;
@@ -88,17 +69,7 @@ interface Props {
   onContentChange?: (hasContent: boolean) => void;
 }
 
-/** Local copy of a page document, e.g. kept by the mobile app around the embedded editor. */
-export interface LocalDocPersistence {
-  load(): Promise<Uint8Array | null>;
-  save(state: Uint8Array): void;
-}
-
-export interface PresenceUser {
-  userId: string;
-  name: string;
-  color: string;
-}
+export type { ConnectionStatus, LocalDocPersistence, PresenceUser };
 
 /** Owns the Yjs document and WebSocket connection of one page. */
 export default function PageEditor({
@@ -112,113 +83,17 @@ export default function PageEditor({
   persistence,
   onContentChange,
 }: Props) {
-  const { user } = useAuth();
-  const [session, setSession] = useState<{ doc: Y.Doc; provider: HocuspocusProvider } | null>(null);
-  const [synced, setSynced] = useState(false);
   const online = useOnline();
-  const contentListener = useRef(onContentChange);
-  contentListener.current = onContentChange;
-
-  useEffect(() => {
-    const doc = new Y.Doc();
-    // Reports when the page gets (or loses) content, without waiting for the debounced saves.
-    let hasContent: boolean | null = null;
-    const checkContent = () => {
-      const next = hasDocumentContent(doc.getXmlFragment(PAGE_FRAGMENT));
-      if (next === hasContent) return;
-      hasContent = next;
-      contentListener.current?.(next);
-    };
-    if (onContentChange) {
-      doc.on('update', checkContent);
-      checkContent();
-    }
-    // Local copy of the document: shown offline, edits made offline are merged on reconnection.
-    // A copy that was synchronized once is usable offline, even when the page is still empty.
-    let active = true;
-    const showIfKept = (kept: boolean) => {
-      if (active && (kept || doc.getXmlFragment(PAGE_FRAGMENT).length > 0)) setSynced(true);
-    };
-    const local = persistence
-      ? externalPersistence(doc, persistence, showIfKept)
-      : new IndexeddbPersistence(LOCAL_DOC_PREFIX + pageId, doc);
-    if (local instanceof IndexeddbPersistence) {
-      void local.whenSynced
-        .then(() => local.get(SYNCED_MARKER))
-        .then((kept) => showIfKept(kept === 1))
-        .catch(() => showIfKept(false));
-    }
-    const url = collabUrl();
-    const provider = new HocuspocusProvider({
-      url,
-      name: pageDocumentName(pageId),
-      document: doc,
-      token: async () => (await api.ensureAccessToken()) ?? '',
-    });
-    provider.on('synced', () => {
-      if (!active) return;
-      setSynced(true);
-      if (local instanceof IndexeddbPersistence) void local.set(SYNCED_MARKER, 1).catch(() => {});
-      else local.markSynced();
-    });
-    // Access changed on the server (page locked, sharing updated): re-authenticate this document
-    // so the server applies the new read-only state.
-    provider.on('close', ({ event }: { event: { reason?: string } }) => {
-      if (event.reason !== 'Reset Connection') return;
-      setTimeout(() => {
-        // Re-authenticate on the same socket (detach() would send a close that the server may apply
-        // to the new connection).
-        void provider.sendToken().then(() => provider.startSync());
-      }, 200);
-    });
-    provider.on('authenticated', ({ scope }: { scope: string }) =>
-      onReadOnlyScope?.(scope === 'readonly'),
-    );
-    // Sync state shown at the top of the page: socket status and edits not yet on the server.
-    const syncKey = `${pageId}:${Math.random().toString(36).slice(2)}`;
-    let syncState: DocSyncState = { status: 'connecting', unsynced: 0 };
-    const reportSync = (patch: Partial<DocSyncState>) => {
-      syncState = { ...syncState, ...patch };
-      setDocSyncState(syncKey, syncState);
-    };
-    reportSync({});
-    provider.on('status', ({ status }: { status: ConnectionStatus }) => {
-      onStatus?.(status);
-      reportSync({ status });
-    });
-    provider.on('unsyncedChanges', ({ number }: { number: number }) =>
-      reportSync({ unsynced: number }),
-    );
-
-    // Presence: publish who we are, report the other people on the page.
-    const awareness = provider.awareness;
-    if (awareness && user) {
-      awareness.setLocalStateField('novio', {
-        userId: user.id,
-        name: user.name,
-        color: colorFor(user.id),
-      });
-      const report = () => {
-        const people = new Map<string, PresenceUser>();
-        awareness.getStates().forEach((state, clientId) => {
-          const p = (state as { novio?: PresenceUser }).novio;
-          if (p && clientId !== awareness.clientID && p.userId !== user.id) people.set(p.userId, p);
-        });
-        onPresence?.([...people.values()]);
-      };
-      awareness.on('change', report);
-    }
-    setSession({ doc, provider });
-    return () => {
-      active = false;
-      setDocSyncState(syncKey, null);
-      provider.destroy();
-      void local.destroy();
-      doc.destroy();
-      setSession(null);
-      setSynced(false);
-    };
-  }, [pageId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { session, synced } = useCollabSession({
+    pageId,
+    persistence,
+    hasContent: (doc) => hasDocumentContent(doc.getXmlFragment(PAGE_FRAGMENT)),
+    hasLocalContent: (doc) => doc.getXmlFragment(PAGE_FRAGMENT).length > 0,
+    onStatus,
+    onReadOnlyScope,
+    onPresence,
+    onContentChange,
+  });
 
   if (!session || !synced) return online ? <EditorSkeleton /> : <OfflineUnavailable />;
   return (
@@ -231,35 +106,6 @@ export default function PageEditor({
       showComments={showComments}
     />
   );
-}
-
-function externalPersistence(
-  doc: Y.Doc,
-  store: LocalDocPersistence,
-  onLoaded: (kept: boolean) => void,
-) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const save = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    store.save(Y.encodeStateAsUpdate(doc));
-  };
-  const onUpdate = () => {
-    timer ??= setTimeout(save, 1000);
-  };
-  void store.load().then((state) => {
-    if (state) Y.applyUpdate(doc, state, 'local');
-    doc.on('update', onUpdate);
-    onLoaded(state !== null);
-  });
-  return {
-    // Keeps a copy even when the server sent nothing new (empty page).
-    markSynced: save,
-    destroy: () => {
-      doc.off('update', onUpdate);
-      if (timer) save();
-    },
-  };
 }
 
 function OfflineUnavailable() {

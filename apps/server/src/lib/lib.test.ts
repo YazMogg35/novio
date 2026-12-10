@@ -76,6 +76,23 @@ describe('misc', () => {
 
   it('validates configuration with readable errors', () => {
     expect(() => loadConfig({ PUBLIC_URL: 'nope' })).toThrow(/Configuration invalide/);
+    // Placeholder secrets left as they are would be known to everyone.
+    const base = {
+      PUBLIC_URL: 'https://notes.example.com',
+      DATABASE_URL: 'postgres://novio:secret@db/novio',
+      REDIS_URL: 'redis://x',
+      MASTER_KEY: 'k',
+    };
+    expect(() =>
+      loadConfig({ ...base, JWT_SECRET: 'change-me-with-at-least-32-random-characters' }),
+    ).toThrow(/JWT_SECRET est une valeur d’exemple/);
+    expect(() =>
+      loadConfig({
+        ...base,
+        JWT_SECRET: 'x'.repeat(32),
+        DATABASE_URL: 'postgres://novio:change-me@db/novio',
+      }),
+    ).toThrow(/PostgreSQL/);
     const c = loadConfig({
       PUBLIC_URL: 'https://notes.example.com/',
       DATABASE_URL: 'postgres://x',
@@ -85,6 +102,8 @@ describe('misc', () => {
       CORS_ORIGINS: 'capacitor://localhost, http://localhost:8081',
     });
     expect(c.secureCookies).toBe(true);
+    // The API documentation is only served when asked for.
+    expect(c.SWAGGER_ENABLED).toBe(false);
     expect(c.PUBLIC_URL).toBe('https://notes.example.com');
     expect(c.corsOrigins).toEqual([
       'https://notes.example.com',

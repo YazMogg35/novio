@@ -90,6 +90,10 @@ export function parseRefreshToken(token: string): { sessionId: string; secret: s
   if (idx <= 0) return null;
   const sessionId = token.slice(0, idx);
   const secret = token.slice(idx + 1);
-  if (!/^[0-9a-f-]{36}$/i.test(sessionId) || secret.length < 20) return null;
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId) ||
+    secret.length < 20
+  )
+    return null;
   return { sessionId, secret };
 }

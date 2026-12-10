@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthTokensResponse, Passkey, PasskeyLoginOptions } from '@novio/shared';
-import { bearer, registerUser, setupTestApp, type TestUser } from './helpers';
+import { bearer, registerUser, setupTestApp, type TestUser, TEST_PASSWORD } from './helpers';
 import { SoftAuthenticator } from './soft-authenticator';
 
 const env = setupTestApp({}, { mail: true });
@@ -10,6 +10,7 @@ async function enroll(user: TestUser, authenticator: SoftAuthenticator, name = '
     method: 'POST',
     url: '/api/me/passkeys/registration/options',
     headers: bearer(user),
+    payload: { password: TEST_PASSWORD },
   });
   expect(opts.statusCode).toBe(200);
   expect(opts.json()).toMatchObject({ rp: { id: 'novio.test', name: 'Novio' } });
@@ -37,6 +38,21 @@ async function passkeyLogin(authenticator: SoftAuthenticator, device?: object) {
 }
 
 describe('passkeys', () => {
+  it('requires the key to check who holds it (PIN, fingerprint, face)', async () => {
+    const user = await registerUser(env);
+    // A bare security key, touched without PIN: not enough for what replaces password and 2FA.
+    const bare = new SoftAuthenticator('novio.test', 'http://novio.test');
+    bare.userVerified = false;
+    expect((await enroll(user, bare)).statusCode).toBe(400);
+
+    const key = new SoftAuthenticator('novio.test', 'http://novio.test');
+    expect((await enroll(user, key)).statusCode).toBe(201);
+    key.userVerified = false;
+    expect((await passkeyLogin(key)).statusCode).toBe(401);
+    key.userVerified = true;
+    expect((await passkeyLogin(key)).statusCode).toBe(200);
+  });
+
   it('registers a passkey, logs in without password and notifies by e-mail', async () => {
     const user = await registerUser(env);
     const authenticator = new SoftAuthenticator('novio.test', 'http://novio.test');

@@ -82,6 +82,13 @@ test('éditeur embarqué : pont natif, partage de texte et sauvegarde locale', a
         (window as unknown as { __nativePostMessage(m: string): void }).__nativePostMessage(m),
     };
   });
+  // The file carries its own security policy (no web server headers in the app): nothing the
+  // editor needs may be blocked by it.
+  expect(embedHtml).toContain('http-equiv="Content-Security-Policy"');
+  const blocked: string[] = [];
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) blocked.push(m.text());
+  });
   await page.goto('/__mobile-embed');
 
   const editor = page.locator('.novio-editor [contenteditable]').first();
@@ -118,4 +125,5 @@ test('éditeur embarqué : pont natif, partage de texte et sauvegarde locale', a
       { timeout: 20_000 },
     )
     .toBe(true);
+  expect(blocked).toEqual([]);
 });

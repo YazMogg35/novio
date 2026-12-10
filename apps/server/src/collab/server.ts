@@ -1,7 +1,7 @@
 import { Database as DatabaseExtension } from '@hocuspocus/extension-database';
-import { Server } from '@hocuspocus/server';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { pageContents, pageMentions, pageVersions, pages } from '@novio/db';
+import { Server, type Connection } from '@hocuspocus/server';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { pageContents, pageMentions, pageVersions, pages, sessions, users } from '@novio/db';
 import * as Y from 'yjs';
 import { PAGE_FRAGMENT, pageDocumentName } from '@novio/shared';
 import type { Redis } from 'ioredis';
@@ -12,13 +12,19 @@ import { revokedKey } from '../plugins/auth';
 import { saveProjections } from '../modules/pages/projections';
 import { loadPage, pageAccess } from '../modules/pages/service';
 import { scheduleIndex } from '../ai/jobs';
-import { extractContent, type ExtractedContent } from './extract';
+import { extractDocument, type ExtractedContent } from './extract';
+import { restoreWhiteboard } from './whiteboard';
 import { appendFragment } from '../modules/pages/content';
 
 export interface CollabContext {
   userId: string;
   pageId: string;
+  /** Session of a client connection (none for the server's own direct connections). */
+  sessionId?: string;
 }
+
+/** Tells the client to authenticate again on the same socket (close code of Hocuspocus). */
+const RESET = { code: 4205, reason: 'Reset Connection' };
 
 /** Document names are `page:<uuid>`. */
 export const parseDocumentName = (name: string) => {
@@ -32,6 +38,66 @@ export const parseDocumentName = (name: string) => {
  */
 export function createCollabServer(ctx: AppContext) {
   let subscriber: Redis | null = null;
+  let recheckTimer: ReturnType<typeof setInterval> | null = null;
+  let rechecking = false;
+
+  /** Closes the open connections matching the test: these clients must authenticate again. */
+  const closeWhere = (test: (connection: Connection) => boolean) => {
+    for (const document of server.hocuspocus.documents.values())
+      for (const connection of [...document.connections.keys()])
+        if (test(connection)) connection.close(RESET);
+  };
+  const contextOf = (connection: Connection) => connection.context as Partial<CollabContext>;
+
+  /**
+   * Access is granted when a document is opened: connections that stay open are checked again
+   * regularly, so that a session that ended (whatever the reason) or a page that is no longer
+   * accessible (removed from the workspace, page made private, share removed) does not keep
+   * receiving and writing changes. Events close them at once in the common cases; this is the
+   * safety net.
+   */
+  async function recheckConnections() {
+    const open: { connection: Connection; context: Required<CollabContext> }[] = [];
+    for (const document of server.hocuspocus.documents.values())
+      for (const connection of document.connections.keys()) {
+        const context = contextOf(connection);
+        if (context.sessionId && context.userId && context.pageId)
+          open.push({ connection, context: context as Required<CollabContext> });
+      }
+    if (open.length === 0) return;
+    const alive = new Set(
+      (
+        await ctx.db
+          .select({ id: sessions.id })
+          .from(sessions)
+          .innerJoin(users, eq(users.id, sessions.userId))
+          .where(
+            and(
+              inArray(sessions.id, [...new Set(open.map((o) => o.context.sessionId))]),
+              isNull(sessions.revokedAt),
+              gt(sessions.expiresAt, new Date()),
+              isNull(users.disabledAt),
+            ),
+          )
+      ).map((s) => s.id),
+    );
+    /** "user:page" → read-only state the connection should have, or null without access. */
+    const expected = new Map<string, boolean | null>();
+    for (const { connection, context } of open) {
+      const key = `${context.userId}:${context.pageId}`;
+      if (!expected.has(key))
+        expected.set(
+          key,
+          await loadPage(ctx.db, context.pageId, context.userId).then(
+            ({ page, access }) => access !== 'edit' || page.locked,
+            () => null,
+          ),
+        );
+      if (!alive.has(context.sessionId) || expected.get(key) !== connection.readOnly)
+        connection.close(RESET);
+    }
+  }
+
   const server: Server<CollabContext> = new Server<CollabContext>({
     name: 'novio-collab',
     port: ctx.config.COLLAB_PORT,
@@ -45,10 +111,12 @@ export function createCollabServer(ctx: AppContext) {
       const pageId = parseDocumentName(documentName);
       if (!pageId) throw new Error('invalid document');
       const claims = await ctx.tokens.verifyAccess(token);
+      // Connectors (MCP) only go through their tools, where the rights of the connection apply.
+      if (claims.mcp) throw new Error('mcp token');
       if (await ctx.redis.exists(revokedKey(claims.sessionId))) throw new Error('revoked');
       const { page, access } = await loadPage(ctx.db, pageId, claims.userId);
       if (access !== 'edit' || page.locked) connectionConfig.readOnly = true;
-      return { userId: claims.userId, pageId };
+      return { userId: claims.userId, pageId, sessionId: claims.sessionId };
     },
 
     // Access changes (lock, sharing) published by the API force clients to re-authenticate.
@@ -64,6 +132,10 @@ export function createCollabServer(ctx: AppContext) {
             void replace(event.pageIds[0], event.update, event.userId, event.replyKey);
           else if (event.type === 'append')
             void replace(event.pageIds[0], event.update, event.userId, event.replyKey, true);
+          else if (event.type === 'sessions-revoked')
+            closeWhere((c) => event.sessionIds.includes(contextOf(c).sessionId ?? ''));
+          else if (event.type === 'users-changed')
+            closeWhere((c) => event.userIds.includes(contextOf(c).userId ?? ''));
           else
             for (const id of event.pageIds)
               server.hocuspocus.closeConnections(pageDocumentName(id));
@@ -72,8 +144,17 @@ export function createCollabServer(ctx: AppContext) {
         }
       });
       await subscriber.subscribe(PAGE_EVENTS_CHANNEL);
+      recheckTimer = setInterval(() => {
+        if (rechecking) return;
+        rechecking = true;
+        void recheckConnections()
+          .catch(() => {})
+          .finally(() => (rechecking = false));
+      }, ctx.config.COLLAB_RECHECK_SECONDS * 1000);
+      recheckTimer.unref();
     },
     async onDestroy() {
+      if (recheckTimer) clearInterval(recheckTimer);
       subscriber?.disconnect();
     },
 
@@ -92,11 +173,16 @@ export function createCollabServer(ctx: AppContext) {
           const pageId = parseDocumentName(documentName);
           if (!pageId) return;
           const [page] = await ctx.db
-            .select({ id: pages.id, workspaceId: pages.workspaceId, title: pages.title })
+            .select({
+              id: pages.id,
+              workspaceId: pages.workspaceId,
+              title: pages.title,
+              kind: pages.kind,
+            })
             .from(pages)
             .where(and(eq(pages.id, pageId), isNull(pages.deletedAt)));
           if (!page) return;
-          const extracted = extractContent(document.getXmlFragment(PAGE_FRAGMENT));
+          const extracted = extractDocument(document);
           const userId = (lastContext as Partial<CollabContext> | undefined)?.userId;
           await ctx.db.transaction(async (tx) => {
             await saveProjections(tx, page, extracted, Buffer.from(state));
@@ -115,7 +201,7 @@ export function createCollabServer(ctx: AppContext) {
 
   /** Periodic snapshot for the version history (at most every VERSION_INTERVAL_MINUTES, only if changed). */
   async function snapshotIfDue(
-    page: { id: string; title: string },
+    page: { id: string; title: string; kind: string },
     state: Buffer,
     extracted: ExtractedContent,
     userId: string | null,
@@ -125,16 +211,23 @@ export function createCollabServer(ctx: AppContext) {
         createdAt: pageVersions.createdAt,
         contentText: pageVersions.contentText,
         title: pageVersions.title,
+        ydoc: pageVersions.ydoc,
       })
       .from(pageVersions)
       .where(eq(pageVersions.pageId, page.id))
       .orderBy(desc(pageVersions.createdAt))
       .limit(1);
-    if (!last && !extracted.text) return;
+    // A whiteboard may hold drawings without any text: compared on the document itself.
+    const whiteboard = page.kind === 'whiteboard';
+    if (!last && !extracted.text && !(whiteboard && Y.decodeStateVector(stateVector(state)).size))
+      return;
     if (last) {
       const due =
         Date.now() - last.createdAt.getTime() >= ctx.config.VERSION_INTERVAL_MINUTES * 60_000;
-      const changed = last.contentText !== extracted.text || last.title !== page.title;
+      const changed =
+        last.contentText !== extracted.text ||
+        last.title !== page.title ||
+        (whiteboard && !sameState(last.ydoc, state));
       if (!due || !changed) return;
     }
     await ctx.db.insert(pageVersions).values({
@@ -170,7 +263,7 @@ export function createCollabServer(ctx: AppContext) {
       try {
         await connection.transact((document) => {
           const live = document.getXmlFragment(PAGE_FRAGMENT);
-          const extracted = extractContent(live);
+          const extracted = extractDocument(document);
           before = { state: Buffer.from(Y.encodeStateAsUpdate(document)), extracted };
           const source = snapshot.getXmlFragment(PAGE_FRAGMENT);
           live.delete(0, live.length);
@@ -178,6 +271,7 @@ export function createCollabServer(ctx: AppContext) {
             0,
             source.toArray().map((node) => (node as Y.XmlElement | Y.XmlText).clone()),
           );
+          restoreWhiteboard(snapshot, document);
         });
       } finally {
         await connection.disconnect();
@@ -288,4 +382,15 @@ export function createCollabServer(ctx: AppContext) {
   }
 
   return server;
+}
+
+const stateVector = (state: Uint8Array) => Y.encodeStateVectorFromUpdate(state);
+
+/** Whether two document states hold the same edits (same state vector). */
+function sameState(a: Uint8Array, b: Uint8Array) {
+  const left = Y.decodeStateVector(stateVector(a));
+  const right = Y.decodeStateVector(stateVector(b));
+  return (
+    left.size === right.size && [...left].every(([client, clock]) => right.get(client) === clock)
+  );
 }

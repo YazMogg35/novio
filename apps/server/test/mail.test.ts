@@ -11,6 +11,28 @@ describe('e-mail features', () => {
     expect(res.json().mail).toBe(true);
   });
 
+  it('keeps a single reset link valid at a time', async () => {
+    await registerUser(env, { email: 'zoe@example.com', name: 'Zoé' });
+    const ask = () =>
+      env.app.inject({
+        method: 'POST',
+        url: '/api/auth/password/forgot',
+        payload: { email: 'zoe@example.com' },
+      });
+    await ask();
+    const first = tokenFrom(env.mail.sent.at(-1)!.text)!;
+    await ask();
+    const second = tokenFrom(env.mail.sent.at(-1)!.text)!;
+    const reset = (token: string) =>
+      env.app.inject({
+        method: 'POST',
+        url: '/api/auth/password/reset',
+        payload: { token, password: 'nouveau-mot-de-passe-42' },
+      });
+    expect((await reset(first)).statusCode).toBe(400);
+    expect((await reset(second)).statusCode).toBe(204);
+  });
+
   it('resets a forgotten password and logs out every device', async () => {
     const user = await registerUser(env, { email: 'zoe@example.com', name: 'Zoé' });
     const forgot = await env.app.inject({

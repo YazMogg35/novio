@@ -1,3 +1,11 @@
+import {
+  PAGE_FRAGMENT,
+  WHITEBOARD_ELEMENTS,
+  WHITEBOARD_FILES,
+  whiteboardText,
+  type WhiteboardElementLike,
+  type WhiteboardFile,
+} from '@novio/shared';
 import * as Y from 'yjs';
 
 /** Block-level node names after which a line break is inserted in the plain-text projection. */
@@ -85,6 +93,26 @@ export function extractContent(fragment: Y.XmlFragment): ExtractedContent {
     text: lines.join('\n'),
     pageLinks: [...links],
     userMentions: [...mentions],
+    fileIds: [...files],
+  };
+}
+
+/**
+ * Whole page document: the editor fragment, plus the elements and images of a whiteboard page
+ * (text of its shapes for search and AI, images kept by the orphan-file clean-up).
+ */
+export function extractDocument(doc: Y.Doc): ExtractedContent {
+  const content = extractContent(doc.getXmlFragment(PAGE_FRAGMENT));
+  const elements = doc.getMap<WhiteboardElementLike>(WHITEBOARD_ELEMENTS);
+  if (elements.size === 0) return content;
+  const files = new Set(content.fileIds);
+  doc.getMap<WhiteboardFile>(WHITEBOARD_FILES).forEach((file) => {
+    const match = typeof file?.url === 'string' ? FILE_URL.exec(file.url) : null;
+    if (match) files.add(match[1]!.toLowerCase());
+  });
+  return {
+    ...content,
+    text: [content.text, ...whiteboardText(elements.values())].filter(Boolean).join('\n'),
     fileIds: [...files],
   };
 }

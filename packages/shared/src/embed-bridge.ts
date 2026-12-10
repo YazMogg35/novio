@@ -19,6 +19,8 @@ export interface EmbedInit {
   state: string | null;
   /** Whether the device was online when the page was opened. */
   online: boolean;
+  /** "whiteboard": the drawing instead of the text editor (absent: a page). */
+  kind?: 'page' | 'whiteboard';
 }
 
 export type NativeToEmbed =

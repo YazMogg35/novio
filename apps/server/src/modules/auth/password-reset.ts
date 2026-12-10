@@ -14,6 +14,14 @@ import { clearFailures, findUserByEmail } from './service';
 
 const RESET_TTL = 3600;
 const resetKey = (token: string) => `pwreset:${sha256(token)}`;
+/** The link currently valid for a person (one at a time). */
+const currentKey = (userId: string) => `pwreset-user:${userId}`;
+
+/** A new link, a reset or a password change: the link sent before no longer works. */
+export async function invalidateResetLinks(ctx: AppContext, userId: string) {
+  const previous = await ctx.redis.getdel(currentKey(userId));
+  if (previous) await ctx.redis.del(previous);
+}
 
 export function passwordResetRoutes(ctx: AppContext): FastifyPluginAsyncZod {
   return async (app) => {
@@ -47,7 +55,9 @@ export function passwordResetRoutes(ctx: AppContext): FastifyPluginAsyncZod {
         const user = await findUserByEmail(ctx, req.body.email);
         if (user && !user.disabledAt) {
           const token = randomToken(32);
+          await invalidateResetLinks(ctx, user.id);
           await ctx.redis.set(resetKey(token), user.id, 'EX', RESET_TTL);
+          await ctx.redis.set(currentKey(user.id), resetKey(token), 'EX', RESET_TTL);
           const url = `${ctx.config.PUBLIC_URL}/reset-password?token=${encodeURIComponent(token)}`;
           await ctx.mailer.send(
             mailTemplates.passwordReset(mailLang(user.locale), user.email, ctx.config.PUBLIC_URL, {
@@ -80,6 +90,7 @@ export function passwordResetRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           .where(eq(users.id, userId))
           .returning();
         if (!user) throw badRequest('Lien invalide ou expiré', 'INVALID_RESET_TOKEN');
+        await invalidateResetLinks(ctx, user.id);
         const revoked = await ctx.db
           .update(sessions)
           .set({ revokedAt: new Date() })
