@@ -32,6 +32,8 @@ SMTP_PORT=1025
 SMTP_FROM=Novio <novio@example.com>
 MAILPIT_PORT=${MAILPIT_PORT}
 BACKUP_TIME=off
+# Stand-in draw.io editor (e2e/mock-drawio), another origin than the app.
+DRAWIO_URL=http://localhost:${DRAWIO_MOCK_PORT:-3097}
 ENV
 
 if [[ "${E2E_IMAGE:-}" == "one" ]]; then

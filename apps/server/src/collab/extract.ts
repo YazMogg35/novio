@@ -76,6 +76,16 @@ export function extractContent(fragment: Y.XmlFragment): ExtractedContent {
         if (typeof name === 'string') current += `@${name}`;
         return;
       }
+      // draw.io diagram: its texts (saved with the block) are lines of the page.
+      if (node.nodeName === 'drawio') {
+        flush();
+        const text = node.getAttribute('text');
+        if (typeof text === 'string')
+          for (const line of text.split('\n')) {
+            current = line;
+            flush();
+          }
+      }
       for (const value of Object.values(node.getAttributes())) {
         const match = typeof value === 'string' ? FILE_URL.exec(value) : null;
         if (match) files.add(match[1]!.toLowerCase());

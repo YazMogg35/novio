@@ -47,6 +47,23 @@ const callout = createBlockSpec(
   },
 );
 
+/** draw.io diagram: a PNG holding the diagram itself (`url` = `/api/files/<id>`), shown as an image. */
+const drawio = createBlockSpec(
+  {
+    type: 'drawio',
+    propSchema: { url: { default: '' }, caption: { default: '' }, text: { default: '' } },
+    content: 'none',
+  },
+  {
+    render: (block) => {
+      const dom = doc().createElement('img');
+      dom.setAttribute('src', block.props.url);
+      dom.setAttribute('alt', block.props.caption || 'Schéma draw.io');
+      return { dom };
+    },
+  },
+);
+
 const pageMention = createInlineContentSpec(
   {
     type: 'pageMention',
@@ -120,6 +137,7 @@ export const serverSchema = BlockNoteSchema.create({
     ...defaultBlockSpecs,
     codeBlock: codeBlock(),
     callout: callout(),
+    drawio: drawio(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention, userMention },
 });

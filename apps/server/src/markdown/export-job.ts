@@ -348,7 +348,28 @@ export function exportBlocks(
     }
     return c;
   };
-  return blocks.map((b) => {
+  return blocks.map((source) => {
+    // A draw.io diagram is exported as its picture (the PNG still holds the diagram: draw.io
+    // opens it again).
+    const b =
+      source.type === 'drawio'
+        ? {
+            ...source,
+            type: 'image',
+            props: {
+              url: source.props?.url ?? '',
+              // The texts of the diagram describe it (alternative text, or the line shown where
+              // the picture cannot be).
+              name: [
+                (source.props?.caption as string) || 'Schéma draw.io',
+                ((source.props?.text as string) ?? '').split('\n').filter(Boolean).join(', '),
+              ]
+                .filter(Boolean)
+                .join(' : '),
+              caption: (source.props?.caption as string) ?? '',
+            },
+          }
+        : source;
     const children = b.children?.length ? exportBlocks(b.children, links) : b.children;
     const url = typeof b.props?.url === 'string' ? b.props.url : '';
     const fileMatch = /^\/api\/files\/([0-9a-f-]{36})$/i.exec(url);

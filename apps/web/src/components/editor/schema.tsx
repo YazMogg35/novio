@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { Link } from 'react-router';
 import { canonicalCodeLanguage, type PageSummary } from '@novio/shared';
 import { PageIcon } from '@/components/page-icon';
+import { createDrawio } from './drawio-block';
 
 /** Resolves page links rendered inside the editor (app pages, or public pages of a shared tree). */
 export interface PageLinkContextValue {
@@ -193,6 +194,7 @@ export const schema = BlockNoteSchema.create({
     ...defaultBlockSpecs,
     codeBlock: codeBlock(),
     callout: createCallout(),
+    drawio: createDrawio(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention, userMention },
 });

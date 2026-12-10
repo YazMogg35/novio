@@ -8,6 +8,7 @@ import './index.css';
 import { App } from './App';
 import { ErrorBoundary, reloadForNewVersion } from './components/error-boundary';
 import { AuthProvider } from './lib/auth';
+import { enableDrawioEditing } from './lib/drawio';
 import { registerServiceWorker } from './lib/pwa';
 import { ThemeProvider, useTheme } from './lib/theme';
 
@@ -29,6 +30,7 @@ const queryClient = new QueryClient({
 });
 
 void registerServiceWorker();
+enableDrawioEditing();
 // After a deployment, an open page may ask for a file of the previous version: reload instead.
 window.addEventListener('vite:preloadError', (event) => {
   if (reloadForNewVersion()) event.preventDefault();

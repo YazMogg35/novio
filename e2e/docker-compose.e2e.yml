@@ -12,6 +12,15 @@ services:
     volumes:
       - ./e2e/mock-llm:/app:ro
     networks: [backend]
+  # Stand-in for the draw.io editor (online draw.io refuses automated browsers).
+  mockdrawio:
+    image: node:24-alpine
+    command: ['node', '/app/server.mjs']
+    volumes:
+      - ./e2e/mock-drawio:/app:ro
+    ports:
+      - '127.0.0.1:${DRAWIO_MOCK_PORT:-3097}:8080'
+    networks: [backend]
   api:
     depends_on:
       mailpit:

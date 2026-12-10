@@ -16,6 +16,17 @@ if [[ -z "${PGHOST:-}" && -n "${DATABASE_URL:-}" ]]; then
   ')"
 fi
 
+# The page may frame the draw.io editor, nothing else: its origin for Caddy's CSP. Same rule as
+# the server (config.ts): online diagrams.net when DRAWIO_URL is empty, nothing with "off".
+if [[ -z "${DRAWIO_ORIGIN:-}" ]]; then
+  case "${DRAWIO_URL:-}" in
+    '') DRAWIO_ORIGIN=https://embed.diagrams.net ;;
+    off | OFF | false | no | 0 | none) DRAWIO_ORIGIN="'none'" ;;
+    *) DRAWIO_ORIGIN="$(node -e 'console.log(new URL(process.env.DRAWIO_URL).origin)')" ;;
+  esac
+  export DRAWIO_ORIGIN
+fi
+
 as_node() { setpriv --reuid=node --regid=node --init-groups "$@"; }
 
 echo "[novio] version ${NOVIO_VERSION:-dev} : migrations…"

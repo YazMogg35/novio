@@ -104,6 +104,20 @@ describe('misc', () => {
     expect(c.secureCookies).toBe(true);
     // The API documentation is only served when asked for.
     expect(c.SWAGGER_ENABLED).toBe(false);
+    // draw.io: online by default, one's own server, or none.
+    expect(c.DRAWIO_URL).toBe('https://embed.diagrams.net');
+    const drawio = (DRAWIO_URL: string) =>
+      loadConfig({
+        PUBLIC_URL: 'https://notes.example.com',
+        DATABASE_URL: 'postgres://x',
+        REDIS_URL: 'redis://x',
+        JWT_SECRET: 'x'.repeat(32),
+        MASTER_KEY: 'k',
+        DRAWIO_URL,
+      }).DRAWIO_URL;
+    expect(drawio('https://drawio.example.com/')).toBe('https://drawio.example.com');
+    expect(drawio('off')).toBeNull();
+    expect(() => drawio('drawio.example.com')).toThrow(/DRAWIO_URL/);
     expect(c.PUBLIC_URL).toBe('https://notes.example.com');
     expect(c.corsOrigins).toEqual([
       'https://notes.example.com',

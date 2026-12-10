@@ -45,6 +45,7 @@ x-server-env: &server-env
   SMTP_FROM: ${SMTP_FROM:-Novio <novio@localhost>}
   SMTP_TLS_REJECT_UNAUTHORIZED: ${SMTP_TLS_REJECT_UNAUTHORIZED:-true}
   SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+  DRAWIO_URL: ${DRAWIO_URL:-}
   AI_ENABLED: ${AI_ENABLED:-true}
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
   VERSION_INTERVAL_MINUTES: ${VERSION_INTERVAL_MINUTES:-10}
@@ -72,6 +73,8 @@ services:
     environment:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       TRUSTED_PROXY_RANGES: ${TRUSTED_PROXY_RANGES:-private_ranges}
+      # The draw.io editor (DRAWIO_URL, online draw.io by default): the only site the page may frame.
+      DRAWIO_ORIGIN: ${DRAWIO_ORIGIN:-${DRAWIO_URL:-https://embed.diagrams.net}}
     ports:
       - '${APP_BIND:-0.0.0.0}:${APP_PORT:-8080}:8080'
     depends_on:

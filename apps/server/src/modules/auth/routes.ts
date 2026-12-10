@@ -63,6 +63,7 @@ export function authRoutes(ctx: AppContext): FastifyPluginAsyncZod {
           registrationMode: settings.registrationMode,
           oidc: { enabled: ctx.config.OIDC_ENABLED, name: ctx.config.OIDC_NAME },
           mail: ctx.mailer.enabled,
+          drawioUrl: ctx.config.DRAWIO_URL,
         };
       },
     );

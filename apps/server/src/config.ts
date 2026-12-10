@@ -9,6 +9,9 @@ const optionalString = z
   .optional()
   .transform((v) => (v === '' ? undefined : v));
 
+/** Online draw.io editor (diagrams.net), used when DRAWIO_URL is not set. */
+export const DRAWIO_ONLINE = 'https://embed.diagrams.net';
+
 const configSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
@@ -102,6 +105,23 @@ const configSchema = z
     /** Master switch: false disables every AI feature, whatever the administration settings. */
     AI_ENABLED: bool.default(true),
 
+    /**
+     * draw.io editor of the "draw.io diagram" block, on another origin than Novio (it runs in a
+     * frame of the page): the online editor of diagrams.net by default, or one's own (official
+     * image jgraph/drawio). "off": no draw.io block.
+     */
+    DRAWIO_URL: z
+      .string()
+      .optional()
+      .transform((v): string | null => {
+        const value = v?.trim() ?? '';
+        if (value === '') return DRAWIO_ONLINE;
+        return /^(off|false|no|0|none)$/i.test(value) ? null : value.replace(/\/+$/, '');
+      })
+      .refine(
+        (v) => v === null || /^https?:\/\/[^/]+/.test(v),
+        'DRAWIO_URL : adresse http(s) attendue',
+      ),
     /** Interactive API documentation on /api/docs: off unless asked for. */
     SWAGGER_ENABLED: bool.default(false),
   })

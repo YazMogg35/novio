@@ -26,7 +26,7 @@ import {
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { normalizeLineEndings, PAGE_FRAGMENT, type Member, type PageSummary } from '@novio/shared';
-import { FilePlus2, Link2, MessageSquareQuote, Sparkles, Table2 } from 'lucide-react';
+import { FilePlus2, Link2, MessageSquareQuote, Shapes, Sparkles, Table2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -45,10 +45,12 @@ import {
   type PresenceUser,
 } from '@/lib/collab-session';
 import { useOnline } from '@/lib/pwa';
+import { useDrawioUrl } from '@/lib/drawio';
 import { AiPanel, type AiTarget } from './ai-panel';
 import { hasDocumentContent } from './document-content';
 import { fileUrlResolver, rememberFileUrl } from './file-urls';
 import { PageLinkContext, schema, type NovioEditor } from './schema';
+import { openWhenShown } from './drawio-block';
 import { typographyExtension } from './typography';
 import { toast } from 'sonner';
 
@@ -143,6 +145,21 @@ function dictionaryFor(language: string, placeholder: string) {
 
 const resolveFileUrl = fileUrlResolver((id) => api.files.get(id));
 
+/**
+ * Our basic blocks placed right after the editor's own: the menu shows one heading per run of
+ * items of a group, and a group split in two runs (same heading twice) leaves a stray heading.
+ */
+function withBasicBlocks(
+  defaults: DefaultReactSuggestionItem[],
+  basic: DefaultReactSuggestionItem[],
+): DefaultReactSuggestionItem[] {
+  const group = basic[0]?.group;
+  const last = defaults.findLastIndex((item) => item.group === group);
+  return last < 0
+    ? [...defaults, ...basic]
+    : [...defaults.slice(0, last + 1), ...basic, ...defaults.slice(last + 1)];
+}
+
 function CollaborativeEditor({
   doc,
   provider,
@@ -171,6 +188,7 @@ function CollaborativeEditor({
   };
   useQuery(membersQuery);
   const { create } = usePageMutations(workspaceId);
+  const drawioUrl = useDrawioUrl();
 
   const editor = useCreateBlockNote(
     withCollaboration({
@@ -357,15 +375,29 @@ function CollaborativeEditor({
           },
         ]
       : []),
-    ...getDefaultReactSlashMenuItems(ed),
-    {
-      title: t('editor.callout'),
-      subtext: t('editor.calloutHint'),
-      aliases: ['callout', 'encadre', 'note', 'info'],
-      group: t('editor.groupBasic'),
-      icon: <MessageSquareQuote size={18} />,
-      onItemClick: () => insertOrUpdateBlockForSlashMenu(ed, { type: 'callout' }),
-    },
+    ...withBasicBlocks(getDefaultReactSlashMenuItems(ed), [
+      {
+        title: t('editor.callout'),
+        subtext: t('editor.calloutHint'),
+        aliases: ['callout', 'encadre', 'note', 'info'],
+        group: t('editor.groupBasic'),
+        icon: <MessageSquareQuote size={18} />,
+        onItemClick: () => insertOrUpdateBlockForSlashMenu(ed, { type: 'callout' }),
+      },
+      ...(drawioUrl
+        ? [
+            {
+              title: t('editor.drawio'),
+              subtext: t('editor.drawioHint'),
+              aliases: ['drawio', 'draw.io', 'schema', 'diagramme', 'diagram'],
+              group: t('editor.groupBasic'),
+              icon: <Shapes size={18} />,
+              onItemClick: () =>
+                openWhenShown(insertOrUpdateBlockForSlashMenu(ed, { type: 'drawio' }).id),
+            },
+          ]
+        : []),
+    ]),
     {
       title: t('editor.pageLink'),
       subtext: t('editor.pageLinkHint'),

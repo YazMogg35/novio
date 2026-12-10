@@ -25,6 +25,8 @@ données, et l'application fonctionne sur ordinateur, sur téléphone et même h
 - **Une arborescence libre** : pages, sous-pages et dossiers, à ranger par glisser-déposer.
 - **Tableaux blancs** : dessinez schémas et croquis à plusieurs, en temps réel, y compris hors ligne
   et sur mobile ; import et export au format Excalidraw.
+- **Schémas draw.io** dans les pages : organigrammes, réseaux, architectures, avec toutes les formes de
+  draw.io ; importez vos fichiers `.drawio`, retrouvez leurs textes par la recherche.
 - **Une bibliothèque** pour tout retrouver : pages récentes, favoris, pages partagées, pages privées et
   notes de réunion, avec qui les a créées et quand elles ont été modifiées.
 - **Recherche instantanée** dans les titres et le contenu (`Ctrl+K`), même sans les accents.

@@ -61,6 +61,8 @@ export const authConfigResponse = z.object({
   oidc: z.object({ enabled: z.boolean(), name: z.string() }),
   /** True when an SMTP server is configured (password reset, e-mail invitations). */
   mail: z.boolean(),
+  /** Address of the draw.io editor of the "draw.io diagram" block, null without one. */
+  drawioUrl: z.string().nullable(),
 });
 export type AuthConfigResponse = z.infer<typeof authConfigResponse>;
 

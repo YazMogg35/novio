@@ -146,3 +146,78 @@
     opacity: 0.6;
   }
 }
+
+/* draw.io diagram: an image, opened in the draw.io editor on click. */
+.novio-drawio {
+  width: 100%;
+}
+.novio-drawio-image {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 0.375rem;
+}
+.novio-drawio[draggable='true'] .novio-drawio-image {
+  cursor: grab;
+}
+.novio-drawio-image:not([aria-disabled='true']):hover {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.novio-drawio-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.novio-drawio-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 1.25rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 0.375rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
+.novio-drawio-empty:not(:disabled):hover {
+  background: var(--color-muted);
+}
+.novio-drawio-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background);
+}
+.novio-drawio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.novio-drawio-import {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.novio-drawio-import:hover {
+  background: var(--color-muted);
+}
+.novio-drawio-editor iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.novio-drawio-silent {
+  margin-right: auto;
+  font-size: 0.8125rem;
+  color: var(--color-muted-foreground);
+}
