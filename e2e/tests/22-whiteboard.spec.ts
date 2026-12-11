@@ -32,6 +32,9 @@ function collectErrors(page: Page) {
 }
 
 const board = (page: Page) => page.getByTestId('whiteboard');
+/** An 8×8 PNG. */
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQSzmBFTEMLQkAEihSgcW67YAAAAAASUVORK5CYII=';
 
 // The mobile version is a response fulfilled by page.route(), not tied to the local server's
 // address space: Chromium's local network checks would then block the WebSocket to localhost.
@@ -99,6 +102,27 @@ test.describe.serial('tableaux blancs', () => {
     await expect(
       page.locator('aside').getByRole('link', { name: 'Atelier produit' }),
     ).toBeVisible();
+
+    // A pasted image is stored in Novio (seen by everyone, kept after a reload).
+    const { workspace } = await apiLogin(request);
+    await page.evaluate((png) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], 'plan.png', { type: 'image/png' }));
+      document.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    }, PNG);
+    await expect
+      .poll(
+        async () => {
+          const res = await request.get(`/api/workspaces/${workspace.id}/storage`, { headers });
+          const usage = (await res.json()) as { largest: { filename: string; pageId: string }[] };
+          return usage.largest.some((f) => f.filename === 'dessin.png' && f.pageId === pageId);
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
 
     // Version history: the drawing previewed read-only.
     await page.locator('header').getByRole('button', { name: 'Options' }).click();

@@ -1,12 +1,5 @@
 import { DRAWIO_TEXT_MAX, drawioLabels } from '@novio/shared';
-
-/** Bytes of a `data:…;base64,` address (fetching it is refused by the security policy). */
-export function dataUrlBytes(dataUrl: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
+import { dataUrlBytes } from './data-url';
 
 /**
  * Texts of a saved diagram (`<mxfile>` with one `<diagram>` per page), for search and AI. Pages

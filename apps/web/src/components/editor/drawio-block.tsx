@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import i18n from '@/i18n';
 import { useDrawioUrl } from '@/lib/drawio';
-import { dataUrlBytes, diagramText } from '@/lib/drawio-text';
+import { dataUrlBytes } from '@/lib/data-url';
+import { diagramText } from '@/lib/drawio-text';
 
 /**
  * draw.io diagram, as in BookStack: the page shows a PNG that also holds the diagram itself

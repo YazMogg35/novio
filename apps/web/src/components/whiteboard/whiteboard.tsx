@@ -35,6 +35,7 @@ import {
   type LocalDocPersistence,
   type PresenceUser,
 } from '@/lib/collab-session';
+import { dataUrlBlob } from '@/lib/data-url';
 import { useOnline } from '@/lib/pwa';
 import { useTheme } from '@/lib/theme';
 import { fileUrlResolver, rememberFileUrl } from '../editor/file-urls';
@@ -234,8 +235,9 @@ export function Board({
       if (files.has(file.id) || uploading.current.has(file.id)) continue;
       uploading.current.add(file.id);
       const extension = file.mimeType.split('/')[1]?.replace('svg+xml', 'svg') ?? 'png';
-      void fetch(file.dataURL)
-        .then((res) => res.blob())
+      // Decoded here: fetch() of a data: address is refused by the security policy.
+      void Promise.resolve()
+        .then(() => dataUrlBlob(file.dataURL))
         .then((blob) => api.files.upload(workspaceId, blob, `dessin.${extension}`, pageId))
         .then((uploaded) => {
           rememberFileUrl(uploaded.id, uploaded.url);
